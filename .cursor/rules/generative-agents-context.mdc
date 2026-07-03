@@ -1,0 +1,33 @@
+---
+description: Generative Agents 项目结构与执行要点
+alwaysApply: true
+---
+
+# Generative Agents 项目记忆
+
+## 项目简介
+
+Stanford 论文「Generative Agents」的仿真代码：多智能体在小城镇环境中模拟 believable 人类行为。
+
+## 目录结构
+
+| 路径 | 用途 |
+|------|------|
+| `environment/frontend_server/` | Django 环境服务器（`manage.py`） |
+| `reverie/backend_server/` | 智能体仿真服务器（`reverie.py`） |
+| `reverie/compress_sim_storage.py` | 压缩仿真存档用于演示 |
+| `environment/frontend_server/static_dirs/assets/the_ville/` | 地图与视觉资源 |
+
+## 运行要点
+
+1. 先启环境服：`environment/frontend_server` → `python manage.py runserver`
+2. 再启仿真服：`reverie/backend_server` → `python reverie.py`
+3. 浏览器：`http://localhost:8000/simulator_home`，仿真命令 `run <步数>`
+4. Python 建议 3.9；依赖见 `requirements.txt`
+5. 首次需在 `reverie/backend_server/utils.py` 配置 OpenAI API Key（该文件勿提交）
+
+## 常见任务指引
+
+- **改智能体逻辑**：`reverie/backend_server/` 下 persona、plan、cognitive 相关模块
+- **改前端/地图**：`environment/frontend_server/`
+- **调试仿真**：浏览器 replay 链接或 `debug = True`（utils.py）

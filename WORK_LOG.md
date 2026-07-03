@@ -79,3 +79,16 @@
   - `environment/frontend_server/templates/demo/demo.html`
   - `environment/frontend_server/templates/demo/main_script.html`
   - `WORK_LOG.md`
+
+### 实时 Live 模式（无存档）
+- **内容**：去掉网页存档 UI，改为「选人数 → 开始新局 → 进入世界」；Reverie 自动按 `real_seconds_per_step` 推进，无需 `run`；`persist_saves=False` 不落盘，Ctrl+C 清除 `live_session`；旧 step 的 movement/environment 文件自动裁剪。
+- **涉及文件**：
+  - `reverie/backend_server/utils.py`
+  - `reverie/backend_server/reverie.py`
+  - `environment/frontend_server/sim_manager.py`
+  - `environment/frontend_server/translator/views.py`
+  - `environment/frontend_server/templates/simulator/launcher.html`
+  - `environment/frontend_server/frontend_server/urls.py`
+  - `start_reverie.bat`、`start_all.bat`、`open_simulator.py`
+  - `WORK_LOG.md`
+- **备注**：NPC 状态仅在内存中运行；后续在 `game/` 包接入侦探主角与 orchestrator（见 `技术设计_v2`）。

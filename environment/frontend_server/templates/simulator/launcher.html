@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% load staticfiles %}
+
+{% block content %}
+<style>
+  .launcher-wrap { max-width: 720px; margin: 0 auto; padding: 32px 24px; }
+  .hero { text-align: center; margin-bottom: 28px; }
+  .hero h2 { margin-bottom: 8px; }
+  .help-text { color: #666; }
+  .panel { margin-bottom: 20px; }
+  .step-box { background: #f9f9f9; border: 1px solid #eee; border-radius: 8px; padding: 16px 20px; margin-bottom: 24px; }
+  .btn-lg-wide { min-width: 220px; margin: 6px; }
+</style>
+
+<div class="launcher-wrap">
+  <div class="hero">
+    <h2>Smallville · 实时世界</h2>
+    <p class="help-text">无存档模式：时间自动流逝，NPC 持续运行。后续将接入侦探主角。</p>
+  </div>
+
+  {% if message %}
+  <div class="alert alert-success">{{ message }}</div>
+  {% endif %}
+  {% if error %}
+  <div class="alert alert-danger">{{ error }}</div>
+  {% endif %}
+
+  <div class="step-box">
+    <h4>启动流程</h4>
+    <ol>
+      <li>选择人数，点击 <strong>开始新局</strong>（会清空上一局临时数据）</li>
+      <li>运行 <code>start_reverie.bat</code> — 自动按时间推进，无需输入 <code>run</code></li>
+      <li>点击 <strong>进入世界</strong> 打开地图（必须先启动 Reverie）</li>
+      <li>首次 step 需等待 LLM 计算 1–3 分钟，时间栏会显示「等待后端计算」</li>
+      <li>用方向键或拖拽移动视角；观察 NPC 气泡与移动</li>
+    </ol>
+  </div>
+
+  {% if active_sim %}
+  <div class="alert alert-info">
+    当前会话：<strong>{{ active_sim.sim_code }}</strong>
+    · {{ active_sim.agent_count }} 名 NPC
+    · step {{ active_sim.step }}
+    {% if active_sim.mode == "live" %} · 实时模式{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="panel panel-primary">
+    <div class="panel-heading"><h3 style="margin:0">开始新局</h3></div>
+    <div class="panel-body text-center">
+      <form method="post" action="{% url 'simulator_start_live' %}">
+        {% csrf_token %}
+        <div class="form-group" style="max-width:280px;margin:0 auto 16px">
+          <label>小镇人口（NPC 数量）</label>
+          <select class="form-control input-lg" name="agent_count">
+            {% for count in agent_options %}
+            <option value="{{ count }}" {% if count == 25 %}selected{% endif %}>
+              {{ count }} 人{% if count == 3 %} — 调试{% else %} — 完整小镇{% endif %}
+            </option>
+            {% endfor %}
+          </select>
+        </div>
+        <button class="btn btn-primary btn-lg btn-lg-wide" type="submit">开始新局</button>
+      </form>
+      <p class="help-text" style="margin-top:12px">每步约 {{ real_seconds_per_step }} 秒；游戏内时间每步 +10 秒。不写入永久存档。</p>
+    </div>
+  </div>
+
+  <div class="panel panel-default">
+    <div class="panel-heading"><h3 style="margin:0">进入世界</h3></div>
+    <div class="panel-body text-center">
+      <form method="post" action="{% url 'simulator_enter_map' %}">
+        {% csrf_token %}
+        <button class="btn btn-success btn-lg btn-lg-wide" type="submit">进入世界</button>
+      </form>
+      <p class="help-text" style="margin-top:12px">请先完成「开始新局」并启动 Reverie。地图打开后请勿刷新。</p>
+    </div>
+  </div>
+</div>
+{% endblock content %}

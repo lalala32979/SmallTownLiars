@@ -24,9 +24,7 @@ from translator import views as translator_views
 urlpatterns = [
     url(r'^$', translator_views.landing, name='landing'),
     url(r'^simulator/$', translator_views.simulator_launcher, name='simulator_launcher'),
-    url(r'^simulator/create/$', translator_views.simulator_create, name='simulator_create'),
-    url(r'^simulator/delete/$', translator_views.simulator_delete, name='simulator_delete'),
-    url(r'^simulator/launch/$', translator_views.simulator_launch, name='simulator_launch'),
+    url(r'^simulator/start_live/$', translator_views.simulator_start_live, name='simulator_start_live'),
     url(r'^simulator/enter_map/$', translator_views.simulator_enter_map, name='simulator_enter_map'),
     url(r'^simulator_home$', translator_views.home, name='home'),
     url(r'^demo/(?P<sim_code>[\w-]+)/(?P<step>[\w-]+)/(?P<play_speed>[\w-]+)/$', translator_views.demo, name='demo'),
