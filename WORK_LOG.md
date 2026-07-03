@@ -92,3 +92,8 @@
   - `start_reverie.bat`、`start_all.bat`、`open_simulator.py`
   - `WORK_LOG.md`
 - **备注**：NPC 状态仅在内存中运行；后续在 `game/` 包接入侦探主角与 orchestrator（见 `技术设计_v2`）。
+
+### 上传项目至 GitHub
+- **内容**：初始化 Git 仓库并推送至 [SmallTownLiars](https://github.com/lalala32979/SmallTownLiars)；排除 `reverie/backend_server/utils.py`（API Key）及运行时 `storage/`、`compressed_storage/`；配置 Git HTTP 代理 `127.0.0.1:7890` 解决 Clash fake-ip 下推送超时问题。
+- **涉及文件**：`.gitignore`、`WORK_LOG.md`
+- **备注**：克隆后需在本地新建 `reverie/backend_server/utils.py` 并填入 API Key；地图资源 `static_dirs/` 未纳入版本库，需自行准备或从原项目复制。
