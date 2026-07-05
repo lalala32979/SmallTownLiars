@@ -676,3 +676,7 @@ Reverie step 0
 - **根因**：精灵锚点在瓦片中心/脚底，但 `applyMovement` 把目标设为瓦片左上角；`reportEnvironmentLive` 用 `Math.ceil(px/32)` 上报，动画中途会多报一格，后端路径与前端位置反复打架，表现为走不动或抖动。
 - **内容**：新增 `tileToWorld` / `worldToTile` 统一转换；移动目标、出生点、位置上报均走同一套坐标；上报用 `floor` 避免动画未走完就跳格。
 - **涉及文件**：`environment/frontend_server/templates/home/main_script.html`
+
+### Git 提交并推送 v2 全量改动
+- **内容**：将 STL v2 侦探模式、game 包、中文 prompt、前端/UI、start.bat 等 136 文件改动提交至 `origin/main`（commit `90f6fb7`）；`.gitignore` 补充排除运行时日志、`.stl_run.json`、`llm_runtime.json` 等敏感/临时文件。
+- **涉及文件**：全仓库；远程 `https://github.com/lalala32979/SmallTownLiars.git`
