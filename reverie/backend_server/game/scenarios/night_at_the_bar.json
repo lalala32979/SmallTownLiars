@@ -1,0 +1,267 @@
+{
+  "case_id": "night_at_the_bar",
+  "title": "昨夜的酒吧",
+  "one_liner": "外来商人 Marcus Vale 昨夜在酒吧中毒身亡。真相被三个人共同埋葬。",
+  "briefing_story": "雨停后的清晨，玫瑰与皇冠酒吧门口仍留着未干透的水渍。镇民说，昨夜 Open Mic 正热闹，外来商人 Marcus Vale 坐在吧台要第二杯威士忌——随后人声戛然而止，他栽倒在地板上，嘴唇发紫。\n\nArthur Burton 是现场第一个冲过去的人；Isabella Rodriguez 后来说自己早早回了家，语气平静得有些过分。消息像野火掠过小镇：债主、商人、家族丑闻的耳语在咖啡馆与药房门口压低声音传递。\n\n你踏入镇子的那一刻，所有人都在打量你。他们愿意配合调查，却各自藏着说不出口的那一夜。",
+  "seed_hint": "night_at_the_bar preset",
+  "victim": "Marcus Vale",
+  "victim_backstory": "外来商人 Marcus Vale，Wolfgang Schulz 之父 Klaus Schulz Sr.（不在镇上）的债主；此行追讨债务并施压 Wolfgang Schulz。",
+  "name_disambiguation": "【姓名辨析】Klaus Mueller 是 Oak Hill 学院的社会学学生，住宿舍，与 Wolfgang Schulz 是同学邻居；他绝不是 Wolfgang 的父亲。Wolfgang 的父亲叫 Klaus Schulz Sr.，不在本镇，不要与 Klaus Mueller 混淆。提及任何人必须用「名+姓」全名。",
+  "murderer": "Wolfgang Schulz",
+  "murderer_motive": "受害者以家族商业丑闻威胁凶手父亲；凶手为免家族破产而灭口",
+  "motive_key": "blackmail",
+  "motive_text": "债务/勒索灭口",
+  "method_key": "poison",
+  "method_text": "Zolpidem 毒药倒入威士忌",
+  "murder_time": "Day-1, 22:15",
+  "murder_location": "The Rose and Crown Pub",
+  "murder_method": "Zolpidem poison in second whiskey",
+  "accomplices": ["Ayesha Khan"],
+  "witnesses": [
+    "Isabella Rodriguez", "John Lin", "Arthur Burton",
+    "Giorgio Rossi", "Klaus Mueller", "Tom Moreno"
+  ],
+  "detective_start_tile": [62, 74],
+  "max_days": 3,
+  "core_npcs": [
+    "Wolfgang Schulz", "Isabella Rodriguez", "John Lin", "Ayesha Khan",
+    "Arthur Burton", "Giorgio Rossi", "Klaus Mueller", "Tom Moreno"
+  ],
+  "motive_options": [
+    {"key": "blackmail", "text": "债务/勒索灭口"},
+    {"key": "revenge", "text": "复仇"},
+    {"key": "jealousy", "text": "情感嫉妒"},
+    {"key": "cover_up", "text": "掩盖其他罪行"},
+    {"key": "accident", "text": "意外事故"}
+  ],
+  "method_options": [
+    {"key": "poison", "text": "毒药"},
+    {"key": "stab", "text": "刀刺"},
+    {"key": "strangle", "text": "扼杀"},
+    {"key": "blunt", "text": "钝器"},
+    {"key": "fall", "text": "推坠"}
+  ],
+  "physical_evidence": [
+    {
+      "evidence_id": "P1",
+      "location": "The Rose and Crown Pub",
+      "description": "吧台下夹缝里的空 Zolpidem 药瓶，标签写 Willows Pharmacy",
+      "points_to_npc": "Wolfgang Schulz",
+      "is_key": true,
+      "release_gate": "day1_morning"
+    },
+    {
+      "evidence_id": "P2",
+      "location": "The Rose and Crown Pub",
+      "description": "当晚账单：Marcus 两杯威士忌，第二杯现金无收据",
+      "points_to_npc": null,
+      "is_key": false,
+      "release_gate": "day1_morning"
+    },
+    {
+      "evidence_id": "P3",
+      "location": "The Willows Market and Pharmacy",
+      "description": "销售流水簿有 Zolpidem 售出记录，凭旧处方",
+      "points_to_npc": "Wolfgang Schulz",
+      "is_key": true,
+      "release_gate": "day1_afternoon"
+    },
+    {
+      "evidence_id": "P4",
+      "location": "Dorm for Oak Hill College",
+      "description": "Klaus 的笔记：22:00 敲 Wolfgang 房门无人应答",
+      "points_to_npc": "Wolfgang Schulz",
+      "is_key": false,
+      "release_gate": "day2_morning"
+    },
+    {
+      "evidence_id": "P5",
+      "location": "Hobbs Cafe",
+      "description": "Giorgio 的证词草稿：Isabella 周三在酒吧 Open Mic",
+      "points_to_npc": "Isabella Rodriguez",
+      "is_key": false,
+      "release_gate": "day2_afternoon"
+    }
+  ],
+  "npc_secrets": {
+    "Wolfgang Schulz": {
+      "npc_name": "Wolfgang Schulz",
+      "role": "MURDERER",
+      "real_location_at_murder": "The Rose and Crown Pub",
+      "claimed_location": "Ayesha Khan's apartment",
+      "knows_facts": [
+        "I poisoned Marcus Vale with Zolpidem in his second whiskey",
+        "Marcus Vale threatened my father Klaus Schulz Sr. (not Klaus Mueller)"
+      ],
+      "witnessed_events": [],
+      "will_lie_about": ["whereabouts_night", "relationship_with_victim"],
+      "lie_reason": "Avoid prison and protect family reputation",
+      "covers_for": null,
+      "nervousness_baseline": 0.75,
+      "injected_thoughts": [
+        "Marcus Vale died from poison I placed in his drink at the pub.",
+        "I must convince everyone I was with Ayesha Khan all night — never confuse Klaus Mueller with my father Klaus Schulz Sr."
+      ]
+    },
+    "Isabella Rodriguez": {
+      "npc_name": "Isabella Rodriguez",
+      "role": "WITNESS",
+      "real_location_at_murder": "The Rose and Crown Pub",
+      "claimed_location": "Isabella Rodriguez's apartment",
+      "knows_facts": [
+        "Wolfgang Schulz and Marcus Vale argued violently at the pub",
+        "Wolfgang Schulz fled when Marcus Vale collapsed"
+      ],
+      "witnessed_events": ["Open Mic at pub", "Marcus Vale collapse"],
+      "will_lie_about": ["whereabouts_night"],
+      "lie_reason": "Protect Wolfgang whom she treats as a younger brother",
+      "covers_for": "Wolfgang Schulz",
+      "nervousness_baseline": 0.55,
+      "injected_thoughts": [
+        "I was at the pub during Open Mic and saw Wolfgang Schulz with Marcus Vale.",
+        "I will say I went straight home after closing Hobbs Cafe."
+      ]
+    },
+    "John Lin": {
+      "npc_name": "John Lin",
+      "role": "WITNESS",
+      "real_location_at_murder": "The Willows Market and Pharmacy",
+      "claimed_location": "The Willows Market and Pharmacy",
+      "knows_facts": ["Sold Zolpidem to Wolfgang without proper verification"],
+      "witnessed_events": [],
+      "will_lie_about": ["pharmacy_sales", "any_weird_behavior"],
+      "lie_reason": "Fear of losing pharmacy license",
+      "covers_for": null,
+      "nervousness_baseline": 0.6,
+      "injected_thoughts": [
+        "I sold Zolpidem to Wolfgang from an old prescription.",
+        "I must deny any irregular sales if asked."
+      ]
+    },
+    "Ayesha Khan": {
+      "npc_name": "Ayesha Khan",
+      "role": "ACCOMPLICE",
+      "real_location_at_murder": "Ayesha Khan's apartment",
+      "claimed_location": "Ayesha Khan's apartment",
+      "knows_facts": ["Wolfgang arrived at 22:40 asking for alibi"],
+      "witnessed_events": [],
+      "will_lie_about": ["whereabouts_night", "wolfgang_alibi"],
+      "lie_reason": "Believes Wolfgang and wants to protect him",
+      "covers_for": "Wolfgang Schulz",
+      "nervousness_baseline": 0.5,
+      "injected_thoughts": [
+        "Wolfgang Schulz came late and asked me to say he was with me all night.",
+        "I will claim we watched a movie together from 19:00 onward."
+      ]
+    },
+    "Arthur Burton": {
+      "npc_name": "Arthur Burton",
+      "role": "WITNESS",
+      "real_location_at_murder": "The Rose and Crown Pub",
+      "claimed_location": "The Rose and Crown Pub",
+      "knows_facts": [
+        "Found Marcus Vale collapsed at my pub",
+        "Wolfgang Schulz left quickly after Marcus Vale fell"
+      ],
+      "witnessed_events": ["Marcus Vale death at pub"],
+      "will_lie_about": [],
+      "lie_reason": "",
+      "covers_for": null,
+      "nervousness_baseline": 0.3,
+      "injected_thoughts": [
+        "Marcus Vale collapsed at my pub and Wolfgang Schulz left in a hurry."
+      ]
+    },
+    "Giorgio Rossi": {
+      "npc_name": "Giorgio Rossi",
+      "role": "WITNESS",
+      "real_location_at_murder": "The Rose and Crown Pub",
+      "claimed_location": "The Rose and Crown Pub",
+      "knows_facts": ["Isabella performed Open Mic at the pub that night"],
+      "witnessed_events": ["Isabella at pub Wednesday"],
+      "will_lie_about": [],
+      "lie_reason": "",
+      "covers_for": null,
+      "nervousness_baseline": 0.25,
+      "injected_thoughts": [
+        "Isabella Rodriguez was at the pub for Open Mic on murder night."
+      ]
+    },
+    "Klaus Mueller": {
+      "npc_name": "Klaus Mueller",
+      "role": "WITNESS",
+      "real_location_at_murder": "Dorm for Oak Hill College",
+      "claimed_location": "Dorm for Oak Hill College",
+      "knows_facts": [
+        "At 22:00 I knocked on Wolfgang Schulz's dorm door and nobody answered",
+        "I am Klaus Mueller — not Wolfgang's father Klaus Schulz Sr."
+      ],
+      "witnessed_events": ["Knocked on Wolfgang Schulz dorm door"],
+      "will_lie_about": [],
+      "lie_reason": "",
+      "covers_for": null,
+      "nervousness_baseline": 0.2,
+      "injected_thoughts": [
+        "At 22:00 I knocked on Wolfgang Schulz's dorm door and nobody answered.",
+        "If asked about Klaus, clarify I am Klaus Mueller the student — not his father."
+      ]
+    },
+    "Tom Moreno": {
+      "npc_name": "Tom Moreno",
+      "role": "WITNESS",
+      "real_location_at_murder": "The Willows Market and Pharmacy",
+      "claimed_location": "The Willows Market and Pharmacy",
+      "knows_facts": ["Wolfgang visited pharmacy days before murder"],
+      "witnessed_events": ["Wolfgang at pharmacy"],
+      "will_lie_about": [],
+      "lie_reason": "",
+      "covers_for": null,
+      "nervousness_baseline": 0.25,
+      "injected_thoughts": [
+        "Wolfgang Schulz came to the pharmacy a few days before the murder."
+      ]
+    }
+  },
+  "npc_daily_plans": {
+    "Wolfgang Schulz": "Day1: stay near college, avoid pub. Day2: meet Ayesha. Day3: lay low.",
+    "Isabella Rodriguez": "Day1: Hobbs Cafe all day. Day2: park walk. Day3: cafe.",
+    "John Lin": "Day1-3: pharmacy work, home evenings.",
+    "Ayesha Khan": "Day1: classes. Day2: study with Wolfgang. Day3: campus.",
+    "Arthur Burton": "Day1-3: run the pub.",
+    "Giorgio Rossi": "Day1-3: write at cafe and pub.",
+    "Klaus Mueller": "Day1-3: college and dorm.",
+    "Tom Moreno": "Day1-3: pharmacy shifts."
+  },
+  "scheduled_events": {
+    "day1_end": {
+      "whispers": ["Someone broke into the pharmacy back room."],
+      "player_hint": "药房似乎被动过。",
+      "unlock_evidence": ["P3"]
+    },
+    "day2_end": {
+      "whispers": ["Isabella looked shaken at Hobbs Cafe."],
+      "player_hint": "Giorgio 可能知道 Isabella 那晚在哪。",
+      "unlock_evidence": ["P5"]
+    },
+    "day3_end": {
+      "whispers": ["Time is running out."],
+      "player_hint": "必须指认凶手。",
+      "unlock_evidence": []
+    }
+  },
+  "endings": {
+    "victory_perfect": "你指认了真凶，动机与手法完全吻合。酒吧里的秘密被揭开：Wolfgang 为掩盖家族债务丑闻，在第二杯威士忌里下了药。小镇恢复了表面的平静，但每个人都知道，有些真相一旦浮出水面，就再也无法装作没看见。",
+    "victory_partial": "你抓住了真凶，但动机或手法的推理仍有偏差。尽管如此，关键证据足以让凶手无法脱罪。陪审团会补齐细节——而你，已经把这个小镇从谎言里拽出来了一半。",
+    "defeat_wrong_person": "你指认的人喊冤，证据链在法庭上崩塌。真凶趁乱隐入人群，案件沦为悬案。三天里你收集的线索散落在笔记本上，像一堆拼不对的碎片。也许下一次，该更仔细地听每个人说话。",
+    "defeat_timeout": "三天期限已到，你必须在没有足够把握的情况下做出选择——或者选择沉默。小镇继续运转，仿佛什么都没发生。只有酒吧里那张空椅子，提醒着昨夜的命案仍未了结。"
+  },
+  "timeline": [
+    {
+      "time_label": "Day-1 22:15",
+      "description": "Marcus Vale collapses at The Rose and Crown Pub",
+      "involved_npcs": ["Marcus Vale", "Wolfgang Schulz", "Arthur Burton"],
+      "is_public": true
+    }
+  ],
+  "evidence": []
+}

@@ -3,106 +3,3900 @@
 
 {% block content %}
 <style>
-	#game-container {
-		position: relative;
-		display: inline-block;
-		margin: 0 auto;
-	}
-	#game-container canvas { cursor: grab; }
-	#game-container canvas.panning { cursor: grabbing; }
-	#minimap-container {
-		position: absolute;
-		bottom: 10px;
-		left: 10px;
-		z-index: 10;
-		border: 2px solid #555;
-		border-radius: 4px;
-		background: #111;
-		cursor: crosshair;
-		overflow: hidden;
-		width: 200px;
-		height: 143px;
-	}
-	#minimap { width: 200px; height: 143px; display: block; }
-	#camera-hint { font-size: 12px; color: #888; margin-top: 6px; }
+  html, body.top-navigation {
+    margin: 0;
+    padding: 0;
+    background: #0a0a0c !important;
+    color: #e6e6ea;
+    overflow: hidden;
+    height: 100%;
+  }
+
+  .sim-shell {
+    display: flex;
+    height: 100vh;
+    width: 100vw;
+    background: #0a0a0c;
+  }
+
+  .sim-map-area {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 16px 20px;
+    background: radial-gradient(ellipse at center, #141418 0%, #0a0a0c 70%);
+    position: relative;
+  }
+
+  .sim-map-area.map-hidden .sim-map-frame {
+    opacity: 0.2;
+    filter: blur(1px);
+    pointer-events: none;
+  }
+
+  .sim-map-area:not(.map-hidden) .sim-map-frame {
+    opacity: 1;
+    filter: none;
+    transition: opacity 0.35s ease, filter 0.35s ease;
+  }
+
+  .sim-map-area.map-hidden #camera-hint {
+    opacity: 0.35;
+  }
+
+  .init-loading-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(ellipse at center, #141418 0%, #0a0a0c 85%);
+    pointer-events: auto;
+  }
+
+  .init-loading-overlay.hidden {
+    display: none !important;
+    visibility: hidden;
+    pointer-events: none !important;
+  }
+
+  .init-loading-card {
+    width: min(420px, 90%);
+    padding: 28px 32px 24px;
+    background: #12121a;
+    border: 1px solid #2a2a36;
+    border-radius: 14px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+    text-align: center;
+  }
+
+  .init-loading-card h2 {
+    margin: 0 0 10px;
+    font-size: 1.15em;
+    font-weight: 600;
+    color: #f0f0f4;
+  }
+
+  .init-loading-message {
+    margin: 0 0 18px;
+    font-size: 0.88em;
+    color: #8a8a98;
+    min-height: 1.4em;
+  }
+
+  .init-progress-track {
+    height: 8px;
+    background: #1e1e28;
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid #2a2a36;
+  }
+
+  .init-progress-bar {
+    height: 100%;
+    width: 0%;
+    min-width: 0;
+    background: linear-gradient(90deg, #4a7ab8, #6a9ad8);
+    border-radius: 999px;
+    transition: width 0.35s ease;
+  }
+
+  .init-progress-bar.is-active {
+    min-width: 10%;
+    background: linear-gradient(90deg, #3a6aa8, #6a9ad8, #3a6aa8);
+    background-size: 200% 100%;
+    animation: init-bar-shimmer 1.4s ease-in-out infinite;
+  }
+
+  @keyframes init-bar-shimmer {
+    0% { background-position: 100% 0; }
+    100% { background-position: -100% 0; }
+  }
+
+  .init-progress-detail {
+    margin: 10px 0 0;
+    font-size: 0.82em;
+    color: #6a6a78;
+  }
+
+  .sim-panel-lock {
+    position: absolute;
+    inset: 0;
+    z-index: 80;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(6, 6, 10, 0.94);
+    pointer-events: auto;
+    user-select: none;
+  }
+
+  .sim-panel-lock.hidden {
+    display: none !important;
+    visibility: hidden;
+    pointer-events: none !important;
+  }
+
+  .sim-panel-lock-card {
+    width: min(260px, 88%);
+    padding: 22px 20px;
+    text-align: center;
+    background: #12121a;
+    border: 1px solid #2a2a36;
+    border-radius: 12px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  }
+
+  .sim-panel-lock-title {
+    margin: 0 0 10px;
+    font-size: 0.95em;
+    font-weight: 600;
+    color: #e8e8f0;
+    letter-spacing: 0.06em;
+  }
+
+  .sim-panel-lock-msg {
+    margin: 0;
+    font-size: 0.82em;
+    line-height: 1.55;
+    color: #8a8a98;
+    min-height: 2.4em;
+  }
+
+  .sim-map-frame {
+    position: relative;
+    border: 2px solid #4a4a58;
+    border-radius: 10px;
+    padding: 6px;
+    background: linear-gradient(145deg, #1a1a22, #121218);
+    box-shadow:
+      0 0 0 1px #2a2a34 inset,
+      0 12px 48px rgba(0, 0, 0, 0.65);
+    max-width: 100%;
+    width: fit-content;
+    max-height: calc(100vh - 48px);
+  }
+
+  .sim-left-panel {
+    width: 340px;
+    flex-shrink: 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: #101014;
+    border-right: 1px solid #2a2a34;
+    box-shadow: 8px 0 32px rgba(0, 0, 0, 0.35);
+    position: relative;
+  }
+
+  .sim-tabs {
+    display: flex;
+    border-bottom: 1px solid #252530;
+    background: #12121a;
+  }
+
+  .sim-tab {
+    flex: 1;
+    padding: 14px 8px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: #7a7a8a;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+
+  .sim-tab:hover {
+    color: #b8b8c4;
+  }
+
+  .sim-tab.active {
+    color: #f0f0f4;
+    border-bottom-color: #6a8ab8;
+  }
+
+  .sim-tab-content {
+    display: none;
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px 18px;
+    min-height: 0;
+  }
+
+  .sim-tab-content.active {
+    display: block;
+  }
+
+  .sim-tab-content::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .sim-tab-content::-webkit-scrollbar-thumb {
+    background: #3a3a48;
+    border-radius: 3px;
+  }
+
+  .log-entry {
+    font-size: 0.78em;
+    line-height: 1.5;
+    padding: 6px 8px;
+    border-radius: 6px;
+    margin-bottom: 6px;
+    background: #16161c;
+    border: 1px solid #24242e;
+    word-break: break-word;
+  }
+
+  .log-entry .log-time {
+    color: #5a5a68;
+    margin-right: 6px;
+  }
+
+  .log-entry .log-level {
+    font-weight: 700;
+    margin-right: 6px;
+  }
+
+  .log-entry.log-INFO .log-level { color: #6a8ab8; }
+  .log-entry.log-WARN .log-level { color: #d8a84a; }
+  .log-entry.log-ERROR .log-level { color: #d86a6a; }
+  .log-entry.log-ERROR { border-color: #4a2a2a; }
+
+  .log-empty {
+    color: #5a5a68;
+    font-size: 0.82em;
+    padding: 12px 4px;
+  }
+
+  .llm-summary-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .llm-stat-card {
+    background: #16161c;
+    border: 1px solid #24242e;
+    border-radius: 8px;
+    padding: 10px 12px;
+  }
+
+  .llm-stat-label {
+    font-size: 0.7em;
+    color: #6a6a78;
+    letter-spacing: 0.05em;
+    margin-bottom: 4px;
+  }
+
+  .llm-stat-value {
+    font-size: 1.05em;
+    font-weight: 600;
+    color: #f0f0f4;
+  }
+
+  .llm-status-banner {
+    display: none;
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    font-size: 0.82em;
+    line-height: 1.45;
+    border: 1px solid #3a3020;
+    background: #1f1a12;
+    color: #d8c08a;
+  }
+  .llm-status-banner.visible { display: block; }
+  .llm-status-banner.ok {
+    border-color: #1e3a28;
+    background: #121f18;
+    color: #9ad8b0;
+  }
+
+  .llm-hero {
+    background: linear-gradient(135deg, #1a1a24 0%, #14141c 100%);
+    border: 1px solid #2a2a38;
+    border-radius: 10px;
+    padding: 14px 14px 12px;
+    margin-bottom: 12px;
+  }
+
+  .llm-hero-top {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .llm-hero-num {
+    font-size: 2em;
+    font-weight: 700;
+    color: #f4f4f8;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .llm-hero-unit {
+    font-size: 0.85em;
+    color: #8a8a98;
+  }
+
+  .llm-hero-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .llm-hero-metric {
+    background: #12121a;
+    border: 1px solid #24242e;
+    border-radius: 8px;
+    padding: 8px 10px;
+  }
+
+  .llm-hero-metric-val {
+    display: block;
+    font-size: 1.05em;
+    font-weight: 600;
+    color: #ececf2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .llm-hero-metric-val.ok { color: #7ad89a; }
+  .llm-hero-metric-val.warn { color: #d8a84a; }
+  .llm-hero-metric-val.bad { color: #d86a6a; }
+
+  .llm-hero-metric-lbl {
+    display: block;
+    font-size: 0.68em;
+    color: #6a6a78;
+    margin-top: 2px;
+    letter-spacing: 0.04em;
+  }
+
+  .llm-token-section {
+    margin-bottom: 12px;
+  }
+
+  .llm-token-bar-wrap {
+    display: flex;
+    height: 8px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #1a1a22;
+    border: 1px solid #24242e;
+    margin: 6px 0 8px;
+  }
+
+  .llm-token-bar-prompt {
+    background: linear-gradient(90deg, #3a5a88, #4a78a8);
+    min-width: 0;
+    transition: width 0.3s ease;
+  }
+
+  .llm-token-bar-completion {
+    background: linear-gradient(90deg, #3a6848, #4a9868);
+    min-width: 0;
+    transition: width 0.3s ease;
+  }
+
+  .llm-token-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    font-size: 0.72em;
+    color: #888894;
+  }
+
+  .llm-token-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .llm-token-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    flex-shrink: 0;
+  }
+
+  .llm-token-dot.prompt { background: #4a78a8; }
+  .llm-token-dot.completion { background: #4a9868; }
+
+  .llm-cat-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    font-size: 0.72em;
+    color: #787888;
+    margin-bottom: 12px;
+    padding: 8px 10px;
+    background: #16161c;
+    border: 1px solid #24242e;
+    border-radius: 8px;
+  }
+
+  .llm-cat-row strong {
+    color: #c8c8d4;
+    font-weight: 600;
+  }
+
+  .llm-breakdown-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .llm-rank-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .llm-rank-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    align-items: center;
+    font-size: 0.72em;
+    color: #a0a0ac;
+  }
+
+  .llm-rank-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .llm-rank-bar-wrap {
+    grid-column: 1 / -1;
+    height: 4px;
+    background: #1e1e28;
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .llm-rank-bar {
+    height: 100%;
+    background: #3a5070;
+    border-radius: 2px;
+    transition: width 0.3s ease;
+  }
+
+  .llm-rank-bar.owner { background: #3a6050; }
+
+  .llm-rank-count {
+    font-variant-numeric: tabular-nums;
+    color: #c0c0cc;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .llm-rank-fail {
+    color: #d86a6a;
+    font-size: 0.9em;
+    margin-left: 3px;
+  }
+
+  .llm-last-call {
+    font-size: 0.72em;
+    color: #888894;
+    padding: 8px 10px;
+    background: #16161c;
+    border: 1px solid #24242e;
+    border-radius: 8px;
+    margin-bottom: 12px;
+    line-height: 1.45;
+  }
+
+  .llm-last-call strong { color: #c8c8d4; }
+
+  .llm-rank-empty {
+    font-size: 0.72em;
+    color: #5a5a68;
+    padding: 4px 0;
+  }
+
+  .llm-recent-title {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #7a7a8a;
+    margin: 4px 0 8px;
+  }
+
+  .llm-recent-entry {
+    font-size: 0.75em;
+    color: #a8a8b4;
+    padding: 7px 8px 6px;
+    border-radius: 6px;
+    background: #16161c;
+    border: 1px solid #24242e;
+    margin-bottom: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .llm-recent-row1 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .llm-recent-row1-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .llm-recent-time {
+    flex-shrink: 0;
+    color: #9090a0;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .llm-recent-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .llm-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 0.92em;
+    line-height: 1.35;
+    white-space: nowrap;
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .llm-tag-type {
+    background: #243048;
+    color: #9ab4d8;
+    border: 1px solid #354868;
+  }
+
+  .llm-tag-npc {
+    background: #243028;
+    color: #9ad8a8;
+    border: 1px solid #355848;
+  }
+
+  .llm-tag-world {
+    background: #382830;
+    color: #d8a8b8;
+    border: 1px solid #584048;
+  }
+
+  .llm-recent-row1-right {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .llm-recent-metrics {
+    color: #787888;
+    font-size: 0.92em;
+    white-space: nowrap;
+  }
+
+  .llm-recent-row2 {
+    color: #888894;
+    font-size: 0.92em;
+    line-height: 1.35;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding-right: 28px;
+  }
+
+  .llm-filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+    align-items: center;
+  }
+
+  .llm-filter-chip {
+    border: 1px solid #333340;
+    background: #16161c;
+    color: #a8a8b4;
+    border-radius: 999px;
+    padding: 3px 10px;
+    font-size: 0.72em;
+    cursor: pointer;
+    line-height: 1.4;
+  }
+
+  .llm-filter-chip:hover {
+    border-color: #505060;
+    color: #d0d0d8;
+  }
+
+  .llm-filter-chip.active {
+    background: #243048;
+    border-color: #5a7ab0;
+    color: #c8daf0;
+  }
+
+  .llm-filter-select {
+    flex: 1;
+    min-width: 88px;
+    max-width: 140px;
+    background: #16161c;
+    border: 1px solid #333340;
+    color: #a8a8b4;
+    border-radius: 6px;
+    padding: 3px 6px;
+    font-size: 0.72em;
+  }
+
+  .llm-recent-entry-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .llm-tip-btn {
+    flex-shrink: 0;
+    border: 1px solid #3a3a48;
+    background: #1e1e28;
+    color: #9ab4d8;
+    border-radius: 4px;
+    width: 22px;
+    height: 22px;
+    line-height: 20px;
+    font-size: 12px;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .llm-tip-btn:hover {
+    background: #2a3240;
+    border-color: #5a7ab0;
+    color: #c8daf0;
+  }
+
+  .llm-tip-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.72);
+    padding: 24px;
+  }
+
+  .llm-tip-modal.hidden {
+    display: none;
+  }
+
+  .llm-tip-modal-card {
+    width: min(720px, 96vw);
+    max-height: 86vh;
+    overflow: auto;
+    background: #12121a;
+    border: 1px solid #2a2a36;
+    border-radius: 12px;
+    padding: 18px 20px 20px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  }
+
+  .llm-tip-modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .llm-tip-modal-head h3 {
+    margin: 0;
+    font-size: 1em;
+    color: #f0f0f4;
+  }
+
+  .llm-tip-close {
+    border: none;
+    background: transparent;
+    color: #8a8a98;
+    font-size: 1.4em;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+  }
+
+  .llm-tip-close:hover {
+    color: #f0f0f4;
+  }
+
+  .llm-tip-section-title {
+    font-size: 0.78em;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #7a7a8a;
+    margin: 12px 0 6px;
+  }
+
+  .llm-tip-pre {
+    margin: 0;
+    padding: 10px 12px;
+    background: #0e0e14;
+    border: 1px solid #24242e;
+    border-radius: 8px;
+    color: #c8c8d4;
+    font-size: 0.78em;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 280px;
+    overflow: auto;
+  }
+
+  .llm-recent-entry .llm-fail {
+    color: #d86a6a;
+    font-weight: 700;
+  }
+
+  #game-container {
+    position: relative;
+    display: block;
+    line-height: 0;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  #game-container canvas {
+    cursor: grab;
+    display: block;
+    border-radius: 6px;
+    position: relative;
+    z-index: 1;
+  }
+
+  #game-container canvas.panning {
+    cursor: grabbing;
+  }
+
+  #minimap-container {
+    position: absolute;
+    bottom: 12px;
+    left: 12px;
+    z-index: 30;
+    border: 2px solid #5a5a68;
+    border-radius: 6px;
+    background: #0e0e12;
+    cursor: crosshair;
+    overflow: hidden;
+    width: 180px;
+    height: 129px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    pointer-events: auto;
+  }
+
+  #minimap {
+    width: 180px;
+    height: 129px;
+    display: block;
+  }
+
+  #camera-hint {
+    font-size: 12px;
+    color: #6a6a78;
+    margin: 10px 0 0;
+    letter-spacing: 0.02em;
+  }
+
+  .sim-sidebar {
+    width: 380px;
+    flex-shrink: 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: #101014;
+    border-left: 1px solid #2a2a34;
+    box-shadow: -8px 0 32px rgba(0, 0, 0, 0.35);
+    position: relative;
+  }
+
+  .sim-sidebar-header {
+    padding: 20px 22px 16px;
+    border-bottom: 1px solid #252530;
+    background: #12121a;
+  }
+
+  .sim-sidebar-title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #7a7a8a;
+    margin: 0 0 8px;
+  }
+
+  .sim-time-value {
+    font-size: 1.35em;
+    font-weight: 500;
+    color: #f0f0f4;
+    line-height: 1.35;
+    min-height: 1.6em;
+  }
+
+  .sim-time-meta {
+    font-size: 0.82em;
+    color: #8a8a98;
+    margin-top: 4px;
+    line-height: 1.4;
+  }
+
+  .sim-residents-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 14px 16px 20px;
+  }
+
+  .sim-residents-list::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .sim-residents-list::-webkit-scrollbar-thumb {
+    background: #3a3a48;
+    border-radius: 3px;
+  }
+
+  .resident-card {
+    background: #181820;
+    border: 1px solid #2a2a36;
+    border-radius: 10px;
+    padding: 14px 14px 12px;
+    margin-bottom: 12px;
+    transition: border-color 0.15s, background 0.15s;
+  }
+
+  .resident-card-clickable {
+    cursor: pointer;
+  }
+
+  .resident-card-clickable:hover {
+    border-color: #3d6cb9;
+    background: #1a1e28;
+  }
+
+  .resident-card.selected {
+    border-color: #3d6cb9;
+    box-shadow: 0 0 0 1px rgba(61, 108, 185, 0.35);
+  }
+
+  .resident-card-hint {
+    font-size: 0.72em;
+    color: #5a6a88;
+    margin-top: 6px;
+  }
+
+  .persona-detail-panel {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: #12121a;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .persona-detail-panel.hidden {
+    display: none;
+  }
+
+  .persona-detail-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-bottom: 1px solid #2a2a36;
+    flex-shrink: 0;
+  }
+
+  .persona-detail-back {
+    background: #1a2438;
+    border: 1px solid #3a4a68;
+    color: #c8d8f0;
+    border-radius: 6px;
+    padding: 6px 10px;
+    font-size: 0.82em;
+    cursor: pointer;
+  }
+
+  .persona-detail-back:hover {
+    background: #243050;
+  }
+
+  .persona-detail-title {
+    font-size: 1.05em;
+    font-weight: 600;
+    color: #f0f0f4;
+    margin: 0;
+    flex: 1;
+  }
+
+  .persona-detail-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px 20px;
+  }
+
+  .persona-detail-section {
+    margin-bottom: 16px;
+  }
+
+  .persona-detail-section h4 {
+    font-size: 0.78em;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #7a7a8a;
+    margin: 0 0 8px;
+  }
+
+  .persona-detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 12px;
+    font-size: 0.82em;
+  }
+
+  .persona-detail-kv .k {
+    color: #6a6a78;
+    font-size: 0.92em;
+    margin-bottom: 2px;
+  }
+
+  .persona-detail-kv .v {
+    color: #e0e0e8;
+    word-break: break-word;
+  }
+
+  .persona-detail-remaining {
+    font-size: 1.4em;
+    font-weight: 700;
+    color: #8aacd8;
+  }
+
+  .persona-llm-item {
+    background: #14141c;
+    border: 1px solid #2a2a36;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    overflow: hidden;
+  }
+
+  .persona-llm-head {
+    padding: 8px 10px;
+    font-size: 0.8em;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    color: #c8c8d0;
+  }
+
+  .persona-llm-head:hover {
+    background: #1a1a24;
+  }
+
+  .persona-llm-body {
+    display: none;
+    padding: 8px 10px 10px;
+    border-top: 1px solid #2a2a36;
+    font-size: 0.75em;
+    line-height: 1.45;
+  }
+
+  .persona-llm-body.open {
+    display: block;
+  }
+
+  .persona-llm-block {
+    margin-bottom: 8px;
+  }
+
+  .persona-llm-block .lbl {
+    color: #6a8ab8;
+    margin-bottom: 4px;
+  }
+
+  .persona-llm-pre {
+    background: #0e0e14;
+    border-radius: 6px;
+    padding: 8px;
+    color: #b8b8c4;
+    white-space: pre-wrap;
+    word-break: break-word;
+    max-height: 200px;
+    overflow-y: auto;
+    font-family: Consolas, monospace;
+    font-size: 0.95em;
+  }
+
+  .persona-event-list {
+    font-size: 0.78em;
+    line-height: 1.4;
+  }
+
+  .persona-event-item {
+    padding: 6px 0;
+    border-bottom: 1px solid #222228;
+    color: #a8a8b4;
+  }
+
+  .sim-sidebar-right {
+    position: relative;
+  }
+
+  .resident-card-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .resident-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    border: 2px solid #3a3a48;
+    object-fit: cover;
+    background: #222228;
+    image-rendering: pixelated;
+  }
+
+  .resident-name {
+    font-size: 1.05em;
+    font-weight: 600;
+    color: #f2f2f6;
+    margin: 0;
+    line-height: 1.25;
+  }
+
+  .resident-name a {
+    display: block;
+    font-size: 0.72em;
+    font-weight: 400;
+    color: #6a8ab8;
+    margin-top: 3px;
+    text-decoration: none;
+  }
+
+  .resident-name a:hover {
+    color: #8aacd8;
+    text-decoration: underline;
+  }
+
+  .resident-field {
+    font-size: 0.82em;
+    margin: 0 0 8px;
+    line-height: 1.45;
+  }
+
+  .resident-field:last-child {
+    margin-bottom: 0;
+  }
+
+  .resident-field-label {
+    color: #6a6a78;
+    font-size: 0.92em;
+    margin-bottom: 2px;
+  }
+
+  .resident-field-value {
+    color: #c8c8d0;
+    word-break: break-word;
+  }
+
+  .sim-playback {
+    display: none;
+  }
+
+  .debug-time-note {
+    font-size: 0.82em;
+    color: #9a9aa8;
+    line-height: 1.5;
+    margin: 0;
+    padding: 0 2px;
+  }
+
+  {% if mode != 'simulate' %}
+  .sim-playback { display: flex; gap: 8px; margin-top: 12px; }
+  {% endif %}
+
+  .sim-sidebar .btn-default {
+    background: #22222c;
+    border-color: #3a3a48;
+    color: #e6e6ea;
+  }
+
+  .sim-sidebar .btn-default:hover {
+    background: #2e2e3a;
+    border-color: #5a5a68;
+    color: #fff;
+  }
+
+  .detective-panel {
+    margin-top: 14px;
+    padding: 12px 14px;
+    background: linear-gradient(135deg, #1a1824 0%, #14141c 100%);
+    border: 1px solid #3a3450;
+    border-radius: 10px;
+  }
+
+  .detective-panel-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #a898c8;
+    margin: 0 0 8px;
+  }
+
+  .detective-hud-meta {
+    font-size: 13px;
+    color: #d8d8e0;
+    line-height: 1.5;
+    margin-bottom: 6px;
+    min-height: 2.8em;
+  }
+
+  .detective-case-brief {
+    font-size: 12px;
+    color: #9a9aaa;
+    line-height: 1.45;
+    margin-bottom: 10px;
+  }
+
+  .resident-card.resident-dead {
+    opacity: 0.45;
+    pointer-events: none;
+    border-color: #4a3038;
+  }
+
+  .resident-card.resident-dead .resident-card-hint {
+    color: #8a6068;
+  }
+
+  .stl-briefing-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 12000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(6, 6, 10, 0.88);
+  }
+
+  .stl-briefing-modal.hidden {
+    display: none;
+  }
+
+  .stl-briefing-card {
+    width: min(520px, 92vw);
+    max-height: 82vh;
+    background: #14141c;
+    border: 1px solid #3a3450;
+    border-radius: 12px;
+    padding: 22px 24px 18px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .stl-briefing-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .stl-briefing-header h3 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: #c8b8e8;
+    letter-spacing: 0.06em;
+  }
+
+  .stl-briefing-pager {
+    font-size: 12px;
+    color: #7a7a8a;
+  }
+
+  .stl-briefing-body {
+    flex: 1;
+    overflow-y: auto;
+    font-size: 14px;
+    line-height: 1.65;
+    color: #d4d4dc;
+    white-space: pre-wrap;
+    margin-bottom: 16px;
+    padding-right: 4px;
+  }
+
+  .stl-briefing-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .detective-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .detective-btn {
+    flex: 1 1 calc(33% - 8px);
+    min-width: 88px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid #4a4460;
+    background: #252530;
+    color: #f0f0f4;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+
+  .detective-btn:hover {
+    background: #323040;
+    border-color: #7a6a98;
+  }
+
+  .detective-btn-primary {
+    background: #3a3050;
+    border-color: #6a5898;
+  }
+
+  .detective-btn-danger {
+    background: #3a2028;
+    border-color: #884858;
+  }
+
+  .detective-btn:disabled {
+    opacity: 0.55;
+    cursor: wait;
+  }
+
+  .stl-search-evidence-list {
+    margin: 12px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .stl-search-evidence-item {
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    background: #1e1e28;
+    border: 1px solid #353545;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #d8d8e0;
+  }
+
+  .stl-search-evidence-item.key {
+    border-color: #6a5898;
+    background: #221e30;
+  }
+
+  .stl-search-evidence-id {
+    font-size: 11px;
+    font-weight: 600;
+    color: #a898c8;
+    letter-spacing: 0.04em;
+    margin-bottom: 4px;
+  }
+
+  .stl-search-narrative {
+    font-size: 14px;
+    line-height: 1.65;
+    color: #d4d4dc;
+    white-space: pre-wrap;
+    margin: 0;
+  }
+
+  .stl-search-footnote {
+    margin-top: 12px;
+    font-size: 12px;
+    color: #8a8a9a;
+    line-height: 1.5;
+  }
+
+  .detective-hud-meta .stl-evidence-link {
+    color: #b8a8e0;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
+  }
+
+  .detective-hud-meta .stl-evidence-link:hover {
+    color: #d8c8f8;
+  }
+
+  .stl-notebook-empty {
+    font-size: 13px;
+    color: #8a8a98;
+    line-height: 1.6;
+    margin: 0;
+  }
+
+  .resident-greet-btn {
+    margin-top: 8px;
+    padding: 4px 10px;
+    font-size: 11px;
+    border-radius: 6px;
+    border: 1px solid #454558;
+    background: #22222c;
+    color: #9a9aaa;
+    cursor: pointer;
+  }
+
+  .resident-greet-btn:hover {
+    color: #c8c8d8;
+    border-color: #6a6a78;
+  }
+
+  .resident-greet-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  .stl-interview-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 12000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+
+  .stl-interview-modal.hidden {
+    display: none;
+  }
+
+  .stl-interview-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.62);
+  }
+
+  .stl-interview-card {
+    position: relative;
+    z-index: 1;
+    width: min(480px, 100%);
+    max-height: 85vh;
+    overflow: auto;
+    background: #1a1a22;
+    border: 1px solid #454558;
+    border-radius: 12px;
+    padding: 16px 18px 18px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+  }
+
+  .stl-interview-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+
+  .stl-interview-header h3 {
+    margin: 0;
+    font-size: 15px;
+    color: #e8e8f0;
+  }
+
+  .stl-interview-close {
+    border: none;
+    background: transparent;
+    color: #888898;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 4px;
+  }
+
+  .stl-interview-close:hover {
+    color: #d0d0dc;
+  }
+
+  .stl-interview-greeting {
+    font-size: 13px;
+    line-height: 1.55;
+    color: #b8b8c8;
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    background: #22222c;
+    border-radius: 8px;
+    border-left: 3px solid #6a5898;
+  }
+
+  .stl-interview-topics {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+
+  .stl-interview-topic-btn {
+    padding: 6px 12px;
+    font-size: 12px;
+    border-radius: 6px;
+    border: 1px solid #454558;
+    background: #2a2a36;
+    color: #c0c0d0;
+    cursor: pointer;
+  }
+
+  .stl-interview-topic-btn:hover:not(:disabled) {
+    border-color: #6a5898;
+    color: #e8e8f0;
+  }
+
+  .stl-interview-topic-btn:disabled {
+    opacity: 0.5;
+    cursor: wait;
+  }
+
+  .stl-interview-answer {
+    min-height: 48px;
+    font-size: 13px;
+    line-height: 1.6;
+    color: #d8d8e8;
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    background: #16161c;
+    border-radius: 8px;
+    border: 1px solid #333340;
+  }
+
+  .stl-interview-answer.empty {
+    color: #6a6a78;
+    font-style: italic;
+  }
+
+  .stl-interview-answer-tone {
+    display: block;
+    margin-top: 8px;
+    font-size: 11px;
+    color: #888898;
+  }
+
+  .stl-interview-loading {
+    color: #9a9aaa;
+    font-style: italic;
+  }
+
+  .stl-interview-custom textarea {
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 8px;
+    padding: 8px 10px;
+    font-size: 12px;
+    border-radius: 6px;
+    border: 1px solid #454558;
+    background: #121218;
+    color: #d0d0dc;
+    resize: vertical;
+    font-family: inherit;
+  }
+
+  .stl-interview-custom textarea:focus {
+    outline: none;
+    border-color: #6a5898;
+  }
+
+  .stl-accuse-form label {
+    display: block;
+    margin-bottom: 14px;
+    font-size: 12px;
+    color: #a8a8b8;
+  }
+
+  .stl-accuse-form select {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 6px;
+    padding: 8px 10px;
+    font-size: 13px;
+    border-radius: 6px;
+    border: 1px solid #454558;
+    background: #121218;
+    color: #e0e0ec;
+    font-family: inherit;
+  }
+
+  .stl-accuse-form select:focus {
+    outline: none;
+    border-color: #884858;
+  }
+
+  .stl-accuse-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .stl-accuse-result {
+    display: none;
+  }
+
+  .stl-accuse-result.visible {
+    display: block;
+  }
+
+  .stl-accuse-form.hidden {
+    display: none;
+  }
+
+  .stl-accuse-outcome {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 10px;
+    color: #e8e8f0;
+  }
+
+  .stl-accuse-outcome.victory { color: #8ac898; }
+  .stl-accuse-outcome.partial { color: #c8b878; }
+  .stl-accuse-outcome.defeat { color: #d88888; }
+
+  .stl-accuse-narration {
+    font-size: 14px;
+    line-height: 1.65;
+    color: #d0d0dc;
+    padding: 12px 14px;
+    background: #16161c;
+    border-radius: 8px;
+    border: 1px solid #333340;
+    margin-bottom: 14px;
+    white-space: pre-wrap;
+  }
+
+  .stl-accuse-meta {
+    font-size: 12px;
+    color: #888898;
+    margin-bottom: 12px;
+  }
+
+  .stl-gameover-card {
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+
+  .stl-gameover-section {
+    margin-bottom: 16px;
+  }
+
+  .stl-gameover-section h4 {
+    font-size: 13px;
+    color: #a8a8b8;
+    margin: 0 0 8px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+
+  .stl-gameover-story {
+    font-size: 14px;
+    line-height: 1.7;
+    color: #d0d0dc;
+    padding: 12px 14px;
+    background: #16161c;
+    border-radius: 8px;
+    border: 1px solid #333340;
+    white-space: pre-wrap;
+  }
+
+  .stl-gameover-truth {
+    font-size: 13px;
+    line-height: 1.65;
+    color: #c8c8d4;
+    padding: 10px 12px;
+    background: #1a1a22;
+    border-radius: 8px;
+    border: 1px solid #3a3a48;
+  }
+
+  .stl-gameover-meter {
+    font-size: 12px;
+    color: #9898a8;
+    padding: 10px 12px;
+    background: #141418;
+    border-radius: 8px;
+    border: 1px solid #2e2e38;
+    line-height: 1.8;
+  }
+
+  .stl-gameover-narration {
+    font-size: 14px;
+    line-height: 1.65;
+    color: #d8d8e4;
+    margin-bottom: 14px;
+    white-space: pre-wrap;
+  }
+
+  .detective-actions.disabled .detective-btn {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+
+  @media (max-width: 1280px) {
+    .sim-left-panel { width: 280px; }
+    .sim-sidebar { width: 320px; }
+  }
+
+  @media (max-width: 1024px) {
+    html, body.top-navigation {
+      overflow: auto;
+      height: auto;
+    }
+    .sim-shell {
+      flex-direction: column;
+      height: auto;
+      min-height: 100vh;
+    }
+    .sim-left-panel,
+    .sim-sidebar {
+      width: 100%;
+      max-height: 38vh;
+    }
+    .sim-map-area {
+      min-height: 52vh;
+      order: -1;
+    }
+  }
 </style>
-<br>
-<br>
-<div style="text-align: center">
-	<div id="game-container">
-		<div id="minimap-container">
-			<canvas id="minimap" width="200" height="143"></canvas>
-		</div>
-	</div>
-	<p id="camera-hint">拖拽地图平移 · 方向键移动 · 小地图可点击/拖拽定位</p>
 
-	<div style="width:55%; margin: 0 auto; margin-top:4.5em">
-		<h3 style="margin-bottom:-0.5em; font-size:1.5em">Current Time:</h3>
-		<div class="row">
-			<div class="col-md-8" id="game-time" style="">
-				<h2><span id="game-time-content"></span></h2> 
-			</div>
-			<div class="col-md-4">
-				
-				<h2 style="text-align: right; {% if mode == 'simulate' %} display: none {% endif %}">
-					<button id="play_button" type="button" class="btn btn-default">
-				    <strong style=" font-size:1.2em"><i class="glyphicon glyphicon-play"></i> &nbsp;Play</strong>
-				  </button>
-				  
-				  <button id="pause_button" type="button" class="btn btn-default">
-				    <strong style=" font-size:1.2em"><i class="glyphicon glyphicon-pause"></i> &nbsp;Pause</strong>
-				  </button>
+<div class="sim-shell">
+  <aside class="sim-left-panel">
+    <div id="left-panel-lock" class="sim-panel-lock" aria-hidden="false">
+      <div class="sim-panel-lock-card">
+        <p class="sim-panel-lock-title">初始化中</p>
+        <p id="left-panel-lock-msg" class="sim-panel-lock-msg">正在连接后端，准备案件与居民日程…</p>
+      </div>
+    </div>
+    <div class="sim-tabs">
+      <button type="button" class="sim-tab active" data-tab="tab-server-log">服务器日志</button>
+      <button type="button" class="sim-tab" data-tab="tab-llm-stats">模型统计</button>
+      <button type="button" class="sim-tab" data-tab="tab-sim-debug">运行状态</button>
+    </div>
+    <div id="tab-server-log" class="sim-tab-content active">
+      <div id="server-log-list">
+        <div class="log-empty">等待后端日志…</div>
+      </div>
+    </div>
+    <div id="tab-llm-stats" class="sim-tab-content">
+      <div id="llm-status-banner" class="llm-status-banner"></div>
+      <div class="llm-hero">
+        <div class="llm-hero-top">
+          <span class="llm-hero-num" id="llm-hero-requests">—</span>
+          <span class="llm-hero-unit">次模型请求</span>
+        </div>
+        <div class="llm-hero-grid">
+          <div class="llm-hero-metric">
+            <span class="llm-hero-metric-val" id="llm-hero-success">—</span>
+            <span class="llm-hero-metric-lbl">成功率</span>
+          </div>
+          <div class="llm-hero-metric">
+            <span class="llm-hero-metric-val" id="llm-hero-failures">—</span>
+            <span class="llm-hero-metric-lbl">失败次数</span>
+          </div>
+          <div class="llm-hero-metric">
+            <span class="llm-hero-metric-val" id="llm-hero-avg-time">—</span>
+            <span class="llm-hero-metric-lbl">平均耗时</span>
+          </div>
+          <div class="llm-hero-metric">
+            <span class="llm-hero-metric-val" id="llm-hero-cost">—</span>
+            <span class="llm-hero-metric-lbl">预估费用</span>
+          </div>
+        </div>
+      </div>
 
-				</h2>
-				
-			</div>
-		</div>
+      <div class="llm-token-section">
+        <div class="llm-recent-title">Token 用量</div>
+        <div class="llm-token-bar-wrap">
+          <div class="llm-token-bar-prompt" id="llm-bar-prompt" style="width:50%"></div>
+          <div class="llm-token-bar-completion" id="llm-bar-completion" style="width:50%"></div>
+        </div>
+        <div class="llm-token-legend">
+          <span><i class="llm-token-dot prompt"></i>Prompt <strong id="llm-legend-prompt">—</strong></span>
+          <span><i class="llm-token-dot completion"></i>Completion <strong id="llm-legend-completion">—</strong></span>
+          <span>Total <strong id="llm-legend-total">—</strong></span>
+          <span>Avg <strong id="llm-legend-avg">—</strong>/call</span>
+        </div>
+      </div>
 
-		<br>
-		<hr style="border-color:#999999">
-		<br>
+      <div class="llm-cat-row">
+        <span>居民相关 <strong id="llm-cat-npc">0</strong> 次</span>
+        <span>世界观 <strong id="llm-cat-world">0</strong> 次</span>
+        <span>累计等待 <strong id="llm-total-elapsed">—</strong></span>
+        <span>模型 <strong id="llm-model-name">—</strong></span>
+      </div>
 
-		{% for p_name, p_name_os in persona_names %}
-			<div class="media" style="background-color:#EEEEEE; padding:1em; padding-left:3.5em; padding-right:2em; border-radius:10px">
-			  <div class="media-left media-middle">
-			    <a href="#">
-			      <img class="media-object" src="{% static 'img/atlas.png' %}" style="width:5em">
-			    </a>
-			  </div>
-			  <div class="media-body" style='padding-left:3em; padding-top:0.5em; padding-bottom:1em'>
-			  	<div class="row">
-			    	<h2 class="col-md-8" id="name__{{ p_name_os }}" style="margin-bottom:0.8em; font-size:1.85em; ">
-			    		{{p_name}} &nbsp;&nbsp;
-			    		<a href="{% url 'replay_persona_state' sim_code step p_name_os %}" style="font-size:0.6em">State Details</a>
-			    	</h2>
-			    </div>
-			    <div style="">
-					  <p style="font-size:1.2em"><strong>Current Action:</strong> <br><span id="current_action__{{ p_name_os }}"></span></p>
-					  <p style="font-size:1.2em"><strong>Location:</strong> <br><span id="target_address__{{ p_name_os }}"></span></p>
-					  <p style="font-size:1.2em"><strong>Current Conversation:</strong> <br><span id="chat__{{ p_name_os }}"></span></p>
-					</div>
-			  </div>
-			</div>	
-			<br>
-		{% endfor %}
+      <div class="llm-breakdown-grid">
+        <div>
+          <div class="llm-recent-title">按请求类型</div>
+          <div id="llm-by-type" class="llm-rank-list">
+            <div class="llm-rank-empty">暂无数据</div>
+          </div>
+        </div>
+        <div>
+          <div class="llm-recent-title">按居民</div>
+          <div id="llm-by-owner" class="llm-rank-list">
+            <div class="llm-rank-empty">暂无数据</div>
+          </div>
+        </div>
+      </div>
 
+      <div id="llm-last-call" class="llm-last-call">最近一次：—</div>
 
+      <div class="llm-recent-title">最近请求</div>
+      <div class="llm-filter-bar" id="llm-filter-bar">
+        <button type="button" class="llm-filter-chip active" data-filter="all">全部</button>
+        <button type="button" class="llm-filter-chip" data-filter="failed">失败</button>
+        <button type="button" class="llm-filter-chip" data-filter="npc">居民</button>
+        <button type="button" class="llm-filter-chip" data-filter="world">世界观</button>
+        <select id="llm-filter-npc" class="llm-filter-select" title="按居民筛选">
+          <option value="">全部居民</option>
+        </select>
+        <select id="llm-filter-type" class="llm-filter-select" title="按请求类型筛选">
+          <option value="">全部类型</option>
+        </select>
+      </div>
+      <p class="debug-time-note" style="margin-bottom:8px">双行显示类型与归属 · 点击 ⓘ 查看详情</p>
+      <div id="llm-recent-list">
+        <div class="log-empty">暂无请求记录</div>
+      </div>
+    </div>
+    <div id="tab-sim-debug" class="sim-tab-content">
+      <div class="llm-summary-grid">
+        <div class="llm-stat-card">
+          <div class="llm-stat-label">游戏时间</div>
+          <div class="llm-stat-value" id="debug-game-time">—</div>
+        </div>
+        <div class="llm-stat-card">
+          <div class="llm-stat-label">步数</div>
+          <div class="llm-stat-value" id="debug-step">—</div>
+        </div>
+        <div class="llm-stat-card">
+          <div class="llm-stat-label">后端状态</div>
+          <div class="llm-stat-value" id="debug-status">—</div>
+        </div>
+        <div class="llm-stat-card">
+          <div class="llm-stat-label">居民数</div>
+          <div class="llm-stat-value" id="debug-agents">—</div>
+        </div>
+        <div class="llm-stat-card">
+          <div class="llm-stat-label">每步游戏秒</div>
+          <div class="llm-stat-value" id="debug-sec-per-step">—</div>
+        </div>
+        <div class="llm-stat-card">
+          <div class="llm-stat-label">1 游戏小时</div>
+          <div class="llm-stat-value" id="debug-time-rate">—</div>
+        </div>
+        <div class="llm-stat-card">
+          <div class="llm-stat-label">上步耗时</div>
+          <div class="llm-stat-value" id="debug-last-step">—</div>
+        </div>
+        <div class="llm-stat-card">
+          <div class="llm-stat-label">初始化</div>
+          <div class="llm-stat-value" id="debug-init-phase">—</div>
+        </div>
+      </div>
+      <div class="llm-recent-title">时间说明</div>
+      <p id="debug-time-note" class="debug-time-note">
+        活跃时段 08:00–24:00；0:00–8:00 自动快进，居民不睡觉。
+      </p>
+    </div>
+  </aside>
 
+  <div id="llm-tip-modal" class="llm-tip-modal hidden" aria-hidden="true">
+    <div class="llm-tip-modal-card">
+      <div class="llm-tip-modal-head">
+        <h3 id="llm-tip-title">模型请求详情</h3>
+        <button type="button" class="llm-tip-close" id="llm-tip-close" title="关闭">×</button>
+      </div>
+      <div class="llm-tip-section-title">请求体</div>
+      <pre id="llm-tip-prompt" class="llm-tip-pre">—</pre>
+      <div class="llm-tip-section-title">返回值</div>
+      <pre id="llm-tip-response" class="llm-tip-pre">—</pre>
+    </div>
+  </div>
 
-		
+  <div class="sim-map-area map-hidden">
+    <div id="init-loading-overlay" class="init-loading-overlay">
+      <div class="init-loading-card">
+        <h2>正在初始化小镇</h2>
+        <p id="init-loading-message" class="init-loading-message">连接后端，准备生成居民计划…</p>
+        <div class="init-progress-track">
+          <div id="init-progress-bar" class="init-progress-bar"></div>
+        </div>
+        <p id="init-progress-detail" class="init-progress-detail">0%</p>
+      </div>
+    </div>
+    <div class="sim-map-frame">
+      <div id="game-container"></div>
+      <div id="minimap-container">
+        <canvas id="minimap" width="180" height="129"></canvas>
+      </div>
+    </div>
+    <p id="camera-hint">拖拽地图平移 · 方向键移动 · 小地图可点击/拖拽定位</p>
+  </div>
 
-	</div>
+  <aside class="sim-sidebar">
+    <div id="sidebar-panel-lock" class="sim-panel-lock" aria-hidden="false">
+      <div class="sim-panel-lock-card">
+        <p class="sim-panel-lock-title">初始化中</p>
+        <p id="sidebar-panel-lock-msg" class="sim-panel-lock-msg">请稍候，完成后可操作居民与侦探功能</p>
+      </div>
+    </div>
+    <div class="sim-sidebar-header">
+      <p class="sim-sidebar-title">{% if mode == "detective" %}侦探模式 · 实时{% else %}小小镇 · 实时{% endif %}</p>
+      <div id="game-time-content" class="sim-time-value">等待同步…</div>
+      <div id="game-time-meta" class="sim-time-meta">第 — 步 · 2 分钟/游戏小时</div>
+      {% if mode == "detective" %}
+      <div class="detective-panel" id="detective-panel">
+        <p class="detective-panel-title" id="stl-case-title">侦探 · {{ case_title|default:"谜案" }}</p>
+        <div id="stl-case-brief" class="detective-case-brief">{{ case_one_liner|default:"案情同步中…" }}</div>
+        <div id="stl-hud-meta" class="detective-hud-meta">案件状态同步中…</div>
+        <div class="detective-actions">
+          <button type="button" class="detective-btn detective-btn-primary" id="stl-search" data-location-id="{{ search_location_id|default:'The Rose and Crown Pub' }}">{{ search_button_label|default:"搜现场" }}</button>
+          <button type="button" class="detective-btn" id="stl-notebook">线索本 <span id="stl-notebook-count">0</span></button>
+          <button type="button" class="detective-btn detective-btn-danger" id="stl-accuse">指认凶手</button>
+        </div>
+      </div>
+      {% endif %}
+      <div class="sim-playback">
+        <button id="play_button" type="button" class="btn btn-default btn-sm">
+          <i class="glyphicon glyphicon-play"></i> 播放
+        </button>
+        <button id="pause_button" type="button" class="btn btn-default btn-sm">
+          <i class="glyphicon glyphicon-pause"></i> 暂停
+        </button>
+      </div>
+    </div>
+
+    <div class="sim-residents-list">
+      <p class="sim-sidebar-title" style="margin-bottom:12px">居民动态 · {{ persona_entries|length }}</p>
+      {% for entry in persona_entries %}
+      <div class="resident-card resident-card-clickable{% if mode == 'detective' and entry.name == accusation_victim %} resident-dead{% endif %}" data-persona-name="{{ entry.name }}" role="button" tabindex="0">
+        <div class="resident-card-head">
+          {% with 'assets/characters/profile/'|add:entry.skin|add:'.png' as avatar_static %}
+          <img class="resident-avatar" src="{% static avatar_static %}" alt="{{ entry.name }}">
+          {% endwith %}
+          <div>
+            <h3 class="resident-name">{{ entry.name }}</h3>
+          </div>
+        </div>
+        <div class="resident-field">
+          <div class="resident-field-label">当前行动</div>
+          <div class="resident-field-value" id="current_action__{{ entry.underscore }}">—</div>
+        </div>
+        <div class="resident-field">
+          <div class="resident-field-label">位置</div>
+          <div class="resident-field-value" id="target_address__{{ entry.underscore }}">—</div>
+        </div>
+        <div class="resident-field">
+          <div class="resident-field-label">对话</div>
+          <div class="resident-field-value" id="chat__{{ entry.underscore }}">—</div>
+        </div>
+        {% if mode == "detective" %}
+        <button type="button" class="resident-greet-btn" data-stl-greet="{{ entry.name }}">询问</button>
+        {% endif %}
+        <div class="resident-card-hint">点击查看详情 · 日志与模型请求</div>
+      </div>
+      {% endfor %}
+    </div>
+
+    <div id="persona-detail-panel" class="persona-detail-panel hidden" aria-hidden="true">
+      <div class="persona-detail-header">
+        <button type="button" class="persona-detail-back" id="persona-detail-close">← 返回</button>
+        <h3 class="persona-detail-title" id="persona-detail-title">居民详情</h3>
+      </div>
+      <div class="persona-detail-body" id="persona-detail-body">
+        <p style="color:#6a6a78;font-size:0.85em">加载中…</p>
+      </div>
+    </div>
+  </aside>
 </div>
 
-  
+{% if mode == "detective" %}
+<div id="stl-briefing-modal" class="stl-briefing-modal hidden" aria-hidden="true">
+  <div class="stl-briefing-card" role="dialog" aria-labelledby="stl-briefing-title">
+    <div class="stl-briefing-header">
+      <h3 id="stl-briefing-title">前情提要</h3>
+      <span class="stl-briefing-pager" id="stl-briefing-pager">1 / 2</span>
+    </div>
+    <div id="stl-briefing-body" class="stl-briefing-body">正在准备案情…</div>
+    <div id="stl-briefing-page1-src" hidden>{{ briefing_page1 }}</div>
+    <div id="stl-briefing-page2-src" hidden>{{ briefing_page2 }}</div>
+    <div class="stl-briefing-actions">
+      <button type="button" class="detective-btn" id="stl-briefing-prev" style="display:none">上一页</button>
+      <button type="button" class="detective-btn detective-btn-primary" id="stl-briefing-next">下一页</button>
+      <button type="button" class="detective-btn detective-btn-primary" id="stl-briefing-start" style="display:none">开始查案</button>
+    </div>
+  </div>
+</div>
 
+<div id="stl-interview-modal" class="stl-interview-modal hidden" aria-hidden="true">
+  <div class="stl-interview-backdrop" data-stl-interview-close></div>
+  <div class="stl-interview-card" role="dialog" aria-labelledby="stl-interview-title">
+    <div class="stl-interview-header">
+      <h3 id="stl-interview-title">询问居民</h3>
+      <button type="button" class="stl-interview-close" id="stl-interview-close-btn" aria-label="关闭">×</button>
+    </div>
+    <div id="stl-interview-greeting" class="stl-interview-greeting">正在接触对方…</div>
+    <div id="stl-interview-topics" class="stl-interview-topics"></div>
+    <div id="stl-interview-answer" class="stl-interview-answer empty">选择上方话题，或在下方写下你想问的话。</div>
+    <div class="stl-interview-custom">
+      <textarea id="stl-interview-question" rows="2" placeholder="或直接写下你想问的话…"></textarea>
+      <button type="button" class="detective-btn detective-btn-primary" id="stl-interview-ask-custom">追问</button>
+    </div>
+  </div>
+</div>
 
+<div id="stl-search-modal" class="stl-interview-modal hidden" aria-hidden="true">
+  <div class="stl-interview-backdrop" data-stl-search-close></div>
+  <div class="stl-interview-card" role="dialog" aria-labelledby="stl-search-title">
+    <div class="stl-interview-header">
+      <h3 id="stl-search-title">现场搜查</h3>
+      <button type="button" class="stl-interview-close" id="stl-search-close-btn" aria-label="关闭">×</button>
+    </div>
+    <p id="stl-search-narrative" class="stl-search-narrative">正在搜查…</p>
+    <ul id="stl-search-evidence" class="stl-search-evidence-list"></ul>
+    <p id="stl-search-footnote" class="stl-search-footnote"></p>
+    <div class="stl-briefing-actions" style="margin-top:14px">
+      <button type="button" class="detective-btn" id="stl-search-open-notebook" style="display:none">打开线索本</button>
+      <button type="button" class="detective-btn detective-btn-primary" id="stl-search-done">继续调查</button>
+    </div>
+  </div>
+</div>
 
-<div style="padding-bottom:15em"> </div>
+<div id="stl-notebook-modal" class="stl-interview-modal hidden" aria-hidden="true">
+  <div class="stl-interview-backdrop" data-stl-notebook-close></div>
+  <div class="stl-interview-card" role="dialog" aria-labelledby="stl-notebook-title">
+    <div class="stl-interview-header">
+      <h3 id="stl-notebook-title">线索本</h3>
+      <button type="button" class="stl-interview-close" id="stl-notebook-close-btn" aria-label="关闭">×</button>
+    </div>
+    <p class="stl-notebook-empty" id="stl-notebook-hint">搜查现场、询问居民后，物证与要点会记录在此。</p>
+    <ul id="stl-notebook-list" class="stl-search-evidence-list"></ul>
+    <div class="stl-briefing-actions" style="margin-top:14px">
+      <button type="button" class="detective-btn detective-btn-primary" id="stl-notebook-done">关闭</button>
+    </div>
+  </div>
+</div>
 
+<div id="stl-accuse-modal" class="stl-interview-modal hidden" aria-hidden="true">
+  <div class="stl-interview-backdrop"></div>
+  <div class="stl-interview-card" role="dialog" aria-labelledby="stl-accuse-title">
+    <div class="stl-interview-header">
+      <h3 id="stl-accuse-title">指认凶手</h3>
+      <button type="button" class="stl-interview-close" id="stl-accuse-close-btn" aria-label="关闭">×</button>
+    </div>
+    <form id="stl-accuse-form" class="stl-accuse-form">
+      <label>嫌疑人
+        <select name="accused_npc" required>
+          <option value="" disabled selected>请选择嫌疑人…</option>
+          {% for entry in persona_entries %}
+          {% if entry.name != accusation_victim %}
+          <option value="{{ entry.name }}">{{ entry.name }}</option>
+          {% endif %}
+          {% endfor %}
+        </select>
+      </label>
+      <label>动机
+        <select name="motive_key" required>
+          {% for opt in motive_options %}
+          <option value="{{ opt.key }}">{{ opt.text }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>手法
+        <select name="method_key" required>
+          {% for opt in method_options %}
+          <option value="{{ opt.key }}">{{ opt.text }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="stl-accuse-actions">
+        <button type="submit" class="detective-btn detective-btn-danger" id="stl-accuse-submit">提交指认</button>
+        <button type="button" class="detective-btn" id="stl-accuse-cancel">取消</button>
+      </div>
+    </form>
+    <div id="stl-accuse-result" class="stl-accuse-result">
+      <div id="stl-accuse-outcome" class="stl-accuse-outcome"></div>
+      <div id="stl-accuse-meta" class="stl-accuse-meta"></div>
+      <div id="stl-accuse-narration" class="stl-accuse-narration"></div>
+      <div class="stl-accuse-actions">
+        <button type="button" class="detective-btn detective-btn-primary" id="stl-accuse-done">继续调查</button>
+      </div>
+    </div>
+  </div>
+</div>
 
-<!-- partial -->
-<script src='https://cdn.jsdelivr.net/npm/phaser@3.55.2/dist/phaser.js'></script>
+<div id="stl-gameover-modal" class="stl-interview-modal hidden" aria-hidden="true">
+  <div class="stl-interview-backdrop"></div>
+  <div class="stl-interview-card stl-gameover-card" role="dialog" aria-labelledby="stl-gameover-title">
+    <div class="stl-interview-header">
+      <h3 id="stl-gameover-title">案件结案</h3>
+    </div>
+    <div id="stl-gameover-narration" class="stl-gameover-narration"></div>
+    <div class="stl-gameover-section">
+      <h4>案情回顾</h4>
+      <div id="stl-gameover-story" class="stl-gameover-story"></div>
+    </div>
+    <div class="stl-gameover-section">
+      <h4>真相公布</h4>
+      <div id="stl-gameover-truth" class="stl-gameover-truth"></div>
+    </div>
+    <div class="stl-gameover-section">
+      <h4>本局 Token 消耗</h4>
+      <div id="stl-gameover-meter" class="stl-gameover-meter"></div>
+    </div>
+    <div class="stl-briefing-actions" style="margin-top:14px">
+      <a href="/detective_replay/" class="detective-btn detective-btn-primary" style="text-decoration:none;text-align:center;line-height:1.8;display:block">再来一局</a>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<script type="text/javascript">
+  (function () {
+    // Tab switching
+    var tabs = document.querySelectorAll(".sim-tab");
+    tabs.forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        tabs.forEach(function (t) { t.classList.remove("active"); });
+        document.querySelectorAll(".sim-tab-content").forEach(function (c) {
+          c.classList.remove("active");
+        });
+        tab.classList.add("active");
+        document.getElementById(tab.getAttribute("data-tab")).classList.add("active");
+      });
+    });
+
+    function escapeHtml(text) {
+      var div = document.createElement("div");
+      div.innerText = text;
+      return div.innerHTML;
+    }
+
+    var STATUS_ZH = {
+      idle: "空闲",
+      running: "运行中",
+      initializing: "初始化中",
+      planning: "规划中",
+      done: "已完成"
+    };
+    var LOG_LEVEL_ZH = { INFO: "信息", WARN: "警告", ERROR: "错误" };
+
+    function zhStatus(value) {
+      return STATUS_ZH[value] || value || "—";
+    }
+    function zhLogLevel(level) {
+      return LOG_LEVEL_ZH[level] || level;
+    }
+    function formatStepLabel(step) {
+      if (step === undefined || step === null || step === "—") return "第 — 步";
+      return "第 " + step + " 步";
+    }
+    function formatElapsed(sec) {
+      if (sec === undefined || sec === null || sec === "—") return "—";
+      sec = Number(sec);
+      if (isNaN(sec)) return "—";
+      if (sec >= 3600) {
+        var h = Math.floor(sec / 3600);
+        var m = Math.floor((sec % 3600) / 60);
+        return h + " 小时 " + m + " 分";
+      }
+      if (sec >= 60) {
+        return Math.floor(sec / 60) + " 分 " + Math.round(sec % 60) + " 秒";
+      }
+      return (sec >= 10 ? Math.round(sec) : sec.toFixed(1)) + " 秒";
+    }
+    function formatCompactTokens(n) {
+      n = Number(n) || 0;
+      if (n >= 1000000) {
+        return (n / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
+      }
+      if (n >= 1000) {
+        return (n / 1000).toFixed(1).replace(/\.0$/, "") + "k";
+      }
+      return n.toLocaleString();
+    }
+    function renderLlmRankList(containerId, rows, mode) {
+      var el = document.getElementById(containerId);
+      if (!el) return;
+      if (!rows || rows.length === 0) {
+        el.innerHTML = '<div class="llm-rank-empty">暂无数据</div>';
+        return;
+      }
+      var maxCount = rows[0].count || 1;
+      var html = "";
+      rows.forEach(function(row) {
+        var label = mode === "type"
+          ? escapeHtml(row.label || row.key || "未分类")
+          : escapeHtml(row.name || row.key || "—");
+        var pct = Math.max(4, Math.round(100 * (row.count || 0) / maxCount));
+        var failHtml = row.failures
+          ? '<span class="llm-rank-fail">×' + row.failures + "</span>"
+          : "";
+        html += '<div class="llm-rank-row">'
+          + '<span class="llm-rank-label" title="' + label + '">' + label + "</span>"
+          + '<span class="llm-rank-count">' + (row.count || 0) + failHtml + "</span>"
+          + '<div class="llm-rank-bar-wrap"><div class="llm-rank-bar '
+          + (mode === "owner" ? "owner" : "")
+          + '" style="width:' + pct + '%"></div></div>'
+          + "</div>";
+      });
+      el.innerHTML = html;
+    }
+    function formatTokenPair(prompt, completion) {
+      return (prompt || 0) + "+" + (completion || 0) + " tok";
+    }
+
+    var logList = document.getElementById("server-log-list");
+    var logContainer = document.getElementById("tab-server-log");
+    var lastLogCount = -1;
+    var lastLlmRecentSig = "";
+    window._llmRecentCache = [];
+    window._llmRecentFull = [];
+    window._llmDataSig = "";
+    var llmFilters = {
+      category: "all",
+      failedOnly: false,
+      owner: "",
+      callType: ""
+    };
+
+    function ownerDisplayName(entry) {
+      if (entry.category === "world" || entry.owner === "世界观") {
+        return "世界观";
+      }
+      return entry.owner_short || entry.owner || "居民";
+    }
+
+    function applyLlmFilters(list) {
+      return list.filter(function (r) {
+        if (llmFilters.failedOnly && r.ok) return false;
+        if (llmFilters.category === "npc" && r.category !== "npc") return false;
+        if (llmFilters.category === "world" && r.category !== "world") return false;
+        if (llmFilters.owner && r.owner !== llmFilters.owner) return false;
+        if (llmFilters.callType && r.call_type !== llmFilters.callType) return false;
+        return true;
+      });
+    }
+
+    function updateLlmFilterOptions(list) {
+      var npcSelect = document.getElementById("llm-filter-npc");
+      var typeSelect = document.getElementById("llm-filter-type");
+      if (!npcSelect || !typeSelect) return;
+
+      var owners = {};
+      var types = {};
+      list.forEach(function (r) {
+        if (r.category === "npc" && r.owner) owners[r.owner] = ownerDisplayName(r);
+        if (r.call_type) {
+          types[r.call_type] = r.call_type_label || r.call_type;
+        }
+      });
+
+      var npcVal = npcSelect.value;
+      var typeVal = typeSelect.value;
+      var npcHtml = '<option value="">全部居民</option>';
+      Object.keys(owners).sort().forEach(function (k) {
+        npcHtml += '<option value="' + escapeHtml(k) + '">' + escapeHtml(owners[k]) + '</option>';
+      });
+      npcSelect.innerHTML = npcHtml;
+      npcSelect.value = owners[npcVal] ? npcVal : "";
+
+      var typeHtml = '<option value="">全部类型</option>';
+      Object.keys(types).sort().forEach(function (k) {
+        typeHtml += '<option value="' + escapeHtml(k) + '">' + escapeHtml(types[k]) + '</option>';
+      });
+      typeSelect.innerHTML = typeHtml;
+      typeSelect.value = types[typeVal] ? typeVal : "";
+    }
+
+    function renderLlmRecentList(force) {
+      var recentList = document.getElementById("llm-recent-list");
+      var list = applyLlmFilters(window._llmRecentFull || []);
+      if (!recentList) return;
+
+      if (list.length === 0) {
+        recentList.innerHTML = '<div class="log-empty">无匹配的模型请求</div>';
+        return;
+      }
+
+      var sig = list.length + "|" + (list[0] && list[0].time) + "|" + llmFilters.category;
+      if (!force && sig === lastLlmRecentSig && recentList.querySelector(".llm-recent-entry")) {
+        return;
+      }
+      lastLlmRecentSig = sig;
+      window._llmRecentCache = list.slice();
+
+      var html = "";
+      list.forEach(function (r, idx) {
+        var tokens = formatTokenPair(r.prompt_tokens, r.completion_tokens);
+        var failMark = r.ok ? "" : '<span class="llm-fail">失败</span> ';
+        var typeLabel = escapeHtml(r.call_type_label || r.call_type || "未分类");
+        var ownerLabel = escapeHtml(ownerDisplayName(r));
+        var ownerClass = (r.category === "world") ? "llm-tag-world" : "llm-tag-npc";
+        var summary = escapeHtml((r.note || r.prompt || "").replace(/\s+/g, " ").slice(0, 140));
+        html += '<div class="llm-recent-entry">'
+              + '<div class="llm-recent-row1">'
+              + '<div class="llm-recent-row1-left">'
+              + '<span class="llm-recent-time">' + escapeHtml(r.time) + '</span>'
+              + '<div class="llm-recent-badges">'
+              + '<span class="llm-tag llm-tag-type" title="请求类型">' + typeLabel + '</span>'
+              + '<span class="llm-tag ' + ownerClass + '" title="归属">' + ownerLabel + '</span>'
+              + failMark
+              + '</div></div>'
+              + '<div class="llm-recent-row1-right">'
+              + '<span class="llm-recent-metrics">' + tokens + ' · ' + r.elapsed + ' 秒</span>'
+              + '<button type="button" class="llm-tip-btn" data-idx="' + idx
+              + '" title="查看请求体与返回值">ⓘ</button>'
+              + '</div></div>'
+              + '<div class="llm-recent-row2" title="' + summary + '">' + summary + '</div>'
+              + '</div>';
+      });
+      recentList.innerHTML = html;
+    }
+
+    document.getElementById("llm-filter-bar").addEventListener("click", function (e) {
+      var chip = e.target.closest(".llm-filter-chip");
+      if (!chip) return;
+      document.querySelectorAll(".llm-filter-chip").forEach(function (c) {
+        c.classList.remove("active");
+      });
+      chip.classList.add("active");
+      var f = chip.getAttribute("data-filter");
+      llmFilters.category = (f === "npc" || f === "world") ? f : "all";
+      llmFilters.failedOnly = (f === "failed");
+      lastLlmRecentSig = "";
+      renderLlmRecentList(true);
+    });
+    document.getElementById("llm-filter-npc").addEventListener("change", function (e) {
+      llmFilters.owner = e.target.value || "";
+      lastLlmRecentSig = "";
+      renderLlmRecentList(true);
+    });
+    document.getElementById("llm-filter-type").addEventListener("change", function (e) {
+      llmFilters.callType = e.target.value || "";
+      lastLlmRecentSig = "";
+      renderLlmRecentList(true);
+    });
+
+    function showLlmTipModal(entry) {
+      if (!entry) return;
+      var modal = document.getElementById("llm-tip-modal");
+      var title = document.getElementById("llm-tip-title");
+      var pre = document.getElementById("llm-tip-prompt");
+      var res = document.getElementById("llm-tip-response");
+      if (!modal || !pre || !res) return;
+      var status = entry.ok ? "" : " · 失败";
+      if (title) {
+        title.innerText = (entry.call_type_label || entry.call_type || "模型")
+          + " · " + ownerDisplayName(entry)
+          + (entry.time ? " · " + entry.time : "")
+          + status
+          + " · " + formatTokenPair(entry.prompt_tokens, entry.completion_tokens);
+      }
+      pre.innerText = entry.prompt || entry.note || "（无请求体记录）";
+      res.innerText = entry.response || (entry.ok ? "（空响应）" : entry.note || "（无返回值）");
+      modal.classList.remove("hidden");
+      modal.setAttribute("aria-hidden", "false");
+    }
+
+    function hideLlmTipModal() {
+      var modal = document.getElementById("llm-tip-modal");
+      if (!modal) return;
+      modal.classList.add("hidden");
+      modal.setAttribute("aria-hidden", "true");
+    }
+
+    document.getElementById("llm-tip-close").addEventListener("click", hideLlmTipModal);
+    document.getElementById("llm-tip-modal").addEventListener("click", function (e) {
+      if (e.target.id === "llm-tip-modal") hideLlmTipModal();
+    });
+    document.getElementById("llm-recent-list").addEventListener("click", function (e) {
+      var btn = e.target.closest(".llm-tip-btn");
+      if (!btn) return;
+      var idx = parseInt(btn.getAttribute("data-idx"), 10);
+      if (!isNaN(idx) && window._llmRecentCache[idx]) {
+        showLlmTipModal(window._llmRecentCache[idx]);
+      }
+    });
+
+    function resetUiOnNewGame() {
+      lastLogCount = -1;
+      if (logList) {
+        logList.innerHTML = '<div class="log-empty">本局尚未产生日志…</div>';
+      }
+      function setLlmText(id, text) {
+        var el = document.getElementById(id);
+        if (el) el.innerText = text;
+      }
+      setLlmText("llm-hero-requests", "0");
+      setLlmText("llm-hero-success", "—");
+      setLlmText("llm-hero-failures", "0");
+      setLlmText("llm-hero-avg-time", "—");
+      setLlmText("llm-hero-cost", "¥0.0000");
+      setLlmText("llm-legend-prompt", "—");
+      setLlmText("llm-legend-completion", "—");
+      setLlmText("llm-legend-total", "—");
+      setLlmText("llm-legend-avg", "—");
+      setLlmText("llm-cat-npc", "0");
+      setLlmText("llm-cat-world", "0");
+      setLlmText("llm-total-elapsed", "—");
+      setLlmText("llm-model-name", "—");
+      var lastCall = document.getElementById("llm-last-call");
+      if (lastCall) lastCall.innerText = "最近一次：—";
+      var llmBanner = document.getElementById("llm-status-banner");
+      if (llmBanner) {
+        llmBanner.className = "llm-status-banner";
+        llmBanner.innerText = "等待后端同步模型状态…";
+        llmBanner.classList.add("visible");
+      }
+      var byType = document.getElementById("llm-by-type");
+      var byOwner = document.getElementById("llm-by-owner");
+      if (byType) byType.innerHTML = '<div class="llm-rank-empty">暂无数据</div>';
+      if (byOwner) byOwner.innerHTML = '<div class="llm-rank-empty">暂无数据</div>';
+      var barP = document.getElementById("llm-bar-prompt");
+      var barC = document.getElementById("llm-bar-completion");
+      if (barP) barP.style.width = "50%";
+      if (barC) barC.style.width = "50%";
+      var recentList = document.getElementById("llm-recent-list");
+      if (recentList) {
+        recentList.innerHTML = '<div class="log-empty">本局暂无模型请求</div>';
+      }
+      lastLlmRecentSig = "";
+      window._llmRecentCache = [];
+      window._llmRecentFull = [];
+      window._llmDataSig = "";
+      llmFilters = { category: "all", failedOnly: false, owner: "", callType: "" };
+      document.querySelectorAll(".llm-filter-chip").forEach(function (c) {
+        c.classList.toggle("active", c.getAttribute("data-filter") === "all");
+      });
+      var fn = document.getElementById("llm-filter-npc");
+      var ft = document.getElementById("llm-filter-type");
+      if (fn) fn.innerHTML = '<option value="">全部居民</option>';
+      if (ft) ft.innerHTML = '<option value="">全部类型</option>';
+      var gt = document.getElementById("game-time-content");
+      var gtm = document.getElementById("game-time-meta");
+      if (gt) gt.innerText = "等待同步…";
+      if (gtm) gtm.innerText = "第 — 步 · 2 分钟/游戏小时";
+      setPanelLocks(true, "正在连接后端，准备案件与居民日程…");
+      window._gameStartCountdownStarted = false;
+    }
+
+    function updateGameTimeDisplay(debug) {
+      if (!debug) return;
+      var gt = document.getElementById("game-time-content");
+      var gtm = document.getElementById("game-time-meta");
+      if (gt && debug.game_time_hm) {
+        gt.innerText = debug.game_time_hm;
+      }
+      if (gtm) {
+        var parts = [];
+        if (debug.step !== undefined) parts.push(formatStepLabel(debug.step));
+        if (debug.minutes_per_game_hour) {
+          parts.push(debug.minutes_per_game_hour + " 分钟/游戏小时");
+        }
+        if (debug.status) parts.push(zhStatus(debug.status));
+        gtm.innerText = parts.join(" · ") || "—";
+      }
+    }
+    window.updateGameTimeFromMovement = function (meta) {
+      if (!meta) return;
+      var gt = document.getElementById("game-time-content");
+      var gtm = document.getElementById("game-time-meta");
+      if (gt) {
+        gt.innerText = meta.game_time_hm || meta.curr_time || "—";
+      }
+      if (gtm) {
+        var stepLabel = (meta.step !== undefined) ? formatStepLabel(meta.step) : "第 — 步";
+        gtm.innerText = stepLabel + " · 地图播放中";
+      }
+    };
+
+    function renderDebug(debug) {
+      if (!debug || debug.step === undefined) return;
+      updateGameTimeDisplay(debug);
+      document.getElementById("debug-game-time").innerText =
+        debug.game_time_hm || debug.game_time || "—";
+      document.getElementById("debug-step").innerText = debug.step;
+      document.getElementById("debug-status").innerText = zhStatus(debug.status);
+      document.getElementById("debug-agents").innerText =
+        debug.agent_count !== undefined ? debug.agent_count : "—";
+      document.getElementById("debug-sec-per-step").innerText =
+        debug.sec_per_step !== undefined ? (debug.sec_per_step + " s") : "—";
+      document.getElementById("debug-time-rate").innerText =
+        debug.minutes_per_game_hour !== undefined
+          ? (debug.minutes_per_game_hour + " 分钟") : "—";
+      document.getElementById("debug-last-step").innerText =
+        formatElapsed(debug.last_step_seconds);
+      document.getElementById("debug-init-phase").innerText =
+        zhStatus(debug.init_phase);
+    }
+
+    function renderLog(events) {
+      if (!events || events.length === 0) {
+        logList.innerHTML = '<div class="log-empty">本局尚未产生日志…</div>';
+        lastLogCount = 0;
+        return;
+      }
+      if (events.length === lastLogCount) return;
+      lastLogCount = events.length;
+
+      var atBottom = (logContainer.scrollTop + logContainer.clientHeight
+                      >= logContainer.scrollHeight - 40);
+      var html = "";
+      events.forEach(function (e) {
+        html += '<div class="log-entry log-' + e.level + '">'
+              + '<span class="log-time">' + escapeHtml(e.time) + '</span>'
+              + '<span class="log-level">' + escapeHtml(zhLogLevel(e.level)) + '</span>'
+              + escapeHtml(e.message)
+              + '</div>';
+      });
+      logList.innerHTML = html;
+      if (atBottom) logContainer.scrollTop = logContainer.scrollHeight;
+    }
+
+    function renderLlm(llm) {
+      if (!llm) llm = {};
+      if (llm.requests === undefined) llm.requests = 0;
+      var analytics = llm.analytics || {};
+      var configured = analytics.configured;
+      if (configured === undefined && llm.configured !== undefined) {
+        configured = llm.configured;
+      }
+      var llmBanner = document.getElementById("llm-status-banner");
+      if (llmBanner) {
+        if (configured === false) {
+          llmBanner.className = "llm-status-banner visible";
+          llmBanner.innerHTML = "当前为<strong>本地回退模式</strong>（未检测到 LLM API Key）。"
+            + "NPC 不会发起真实模型请求，因此本页统计为 0。"
+            + "请返回 <a href=\"/simulator/\" style=\"color:#8aacd8\">启动页</a> 填写 API Key（BYOK），"
+            + "或在项目根目录 <code>.env</code> 中配置 <code>LLM_API_KEY</code>。";
+        } else if (configured === true && (llm.requests || 0) === 0) {
+          llmBanner.className = "llm-status-banner visible ok";
+          var modelHint = analytics.model_hint || analytics.model || "";
+          llmBanner.innerText = "模型已配置"
+            + (modelHint ? "（" + modelHint + "）" : "")
+            + "，等待本局首次请求…";
+        } else {
+          llmBanner.className = "llm-status-banner";
+          llmBanner.innerText = "";
+        }
+      }
+      var req = llm.requests || 0;
+      var fail = llm.failures || 0;
+      var successRate = analytics.success_rate;
+      if (successRate === undefined) {
+        successRate = req ? Math.round(100 * (req - fail) / req * 10) / 10 : 100;
+      }
+
+      document.getElementById("llm-hero-requests").innerText = req.toLocaleString();
+      var successEl = document.getElementById("llm-hero-success");
+      successEl.innerText = successRate + "%";
+      successEl.className = "llm-hero-metric-val "
+        + (successRate >= 99 ? "ok" : successRate >= 95 ? "warn" : "bad");
+
+      var failEl = document.getElementById("llm-hero-failures");
+      failEl.innerText = fail;
+      failEl.className = "llm-hero-metric-val " + (fail === 0 ? "ok" : "bad");
+
+      var avgSec = analytics.avg_elapsed_sec;
+      if (avgSec === undefined && req) {
+        avgSec = Math.round((llm.elapsed_seconds || 0) / req * 10) / 10;
+      }
+      document.getElementById("llm-hero-avg-time").innerText = formatElapsed(avgSec || 0);
+      document.getElementById("llm-hero-cost").innerText =
+        "¥" + (llm.estimated_cost || 0).toFixed(4);
+
+      var promptTok = llm.prompt_tokens || 0;
+      var completionTok = llm.completion_tokens || 0;
+      var totalTok = llm.total_tokens || (promptTok + completionTok);
+      var promptPct = analytics.prompt_share_pct;
+      if (promptPct === undefined && totalTok) {
+        promptPct = Math.round(100 * promptTok / totalTok * 10) / 10;
+      }
+      promptPct = promptPct || 0;
+      document.getElementById("llm-bar-prompt").style.width = promptPct + "%";
+      document.getElementById("llm-bar-completion").style.width =
+        Math.max(0, 100 - promptPct) + "%";
+      document.getElementById("llm-legend-prompt").innerText =
+        formatCompactTokens(promptTok) + "（" + promptPct + "%）";
+      document.getElementById("llm-legend-completion").innerText =
+        formatCompactTokens(completionTok);
+      document.getElementById("llm-legend-total").innerText =
+        formatCompactTokens(totalTok);
+      var avgTok = analytics.avg_tokens;
+      if (avgTok === undefined && req) {
+        avgTok = Math.round(totalTok / req);
+      }
+      document.getElementById("llm-legend-avg").innerText =
+        formatCompactTokens(avgTok || 0);
+
+      var byCat = analytics.by_category || {};
+      document.getElementById("llm-cat-npc").innerText =
+        (byCat.npc || 0).toLocaleString();
+      document.getElementById("llm-cat-world").innerText =
+        (byCat.world || 0).toLocaleString();
+      document.getElementById("llm-total-elapsed").innerText =
+        formatElapsed(llm.elapsed_seconds || 0);
+      document.getElementById("llm-model-name").innerText =
+        analytics.model || analytics.model_hint || "—";
+
+      renderLlmRankList("llm-by-type", analytics.by_type || [], "type");
+      renderLlmRankList("llm-by-owner", analytics.by_owner || [], "owner");
+
+      var lastBox = document.getElementById("llm-last-call");
+      var last = analytics.last_request;
+      if (!last && (llm.recent || []).length) {
+        var r = llm.recent[llm.recent.length - 1];
+        last = {
+          time: r.time,
+          call_type_label: r.call_type_label || r.call_type,
+          owner: r.owner,
+          ok: r.ok,
+          elapsed: r.elapsed,
+          prompt_tokens: r.prompt_tokens,
+          completion_tokens: r.completion_tokens
+        };
+      }
+      if (last) {
+        var statusZh = last.ok ? "成功" : "失败";
+        var ownerZh = last.owner === "世界观" ? "世界观" : (last.owner || "—");
+        lastBox.innerHTML = "最近一次：<strong>" + escapeHtml(last.time || "—")
+          + "</strong> · "
+          + escapeHtml(last.call_type_label || "未分类")
+          + " · " + escapeHtml(ownerZh)
+          + " · <strong>" + statusZh + "</strong>"
+          + " · " + formatElapsed(last.elapsed)
+          + " · " + formatTokenPair(last.prompt_tokens, last.completion_tokens);
+      } else {
+        lastBox.innerText = "最近一次：本局尚无请求";
+      }
+
+      var recent = llm.recent || [];
+      if (recent.length === 0) {
+        document.getElementById("llm-recent-list").innerHTML =
+          '<div class="log-empty">本局暂无模型请求</div>';
+        lastLlmRecentSig = "";
+        window._llmRecentCache = [];
+        window._llmRecentFull = [];
+        return;
+      }
+
+      window._llmRecentFull = recent.slice().reverse();
+      var last = recent[recent.length - 1] || {};
+      var dataSig = recent.length + "|" + (last.time || "") + "|"
+        + (last.call_type || "") + "|" + (last.owner || "");
+      if (dataSig === window._llmDataSig) {
+        renderLlmRecentList(false);
+        return;
+      }
+      window._llmDataSig = dataSig;
+      updateLlmFilterOptions(window._llmRecentFull);
+      lastLlmRecentSig = "";
+      renderLlmRecentList(true);
+    }
+
+    function setPanelLocks(locked, message) {
+      ["left-panel-lock", "sidebar-panel-lock"].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        if (locked) {
+          el.classList.remove("hidden");
+          el.setAttribute("aria-hidden", "false");
+        } else {
+          el.classList.add("hidden");
+          el.setAttribute("aria-hidden", "true");
+        }
+      });
+      if (message) {
+        var leftMsg = document.getElementById("left-panel-lock-msg");
+        var sideMsg = document.getElementById("sidebar-panel-lock-msg");
+        if (leftMsg) leftMsg.innerText = message;
+        if (sideMsg) sideMsg.innerText = message;
+      }
+    }
+    window.setPanelLocks = setPanelLocks;
+
+    function renderInit(init) {
+      if (!init) return;
+      var msg = document.getElementById("init-loading-message");
+      var bar = document.getElementById("init-progress-bar");
+      var detail = document.getElementById("init-progress-detail");
+      var lockMsg = init.message || "初始化中…";
+      if (!init.ready) {
+        setPanelLocks(true, lockMsg);
+      } else {
+        setPanelLocks(false);
+      }
+      if (msg) msg.innerText = init.message || "初始化中…";
+      var pct = init.percent || 0;
+      if (bar) {
+        bar.style.width = pct + "%";
+        if (init.phase === "planning" && !init.ready) {
+          bar.classList.add("is-active");
+        } else {
+          bar.classList.remove("is-active");
+        }
+      }
+      if (detail) {
+        var parts = [pct + "%"];
+        if (init.llm_total) {
+          parts.push((init.llm_done || 0) + "/" + init.llm_total + " 次模型请求");
+        } else if (init.total) {
+          parts.push((init.completed || 0) + "/" + init.total + " 完成");
+        }
+        if (init.in_progress && init.in_progress.length) {
+          parts.push("进行中：" + init.in_progress.join("、"));
+        } else if (init.current && init.current.length) {
+          parts.push("已完成：" + init.current.join("、"));
+        }
+        detail.innerText = parts.join(" · ");
+      }
+      if (init.ready && window.revealSimMap && !window._gameStartCountdownStarted) {
+        window._gameStartCountdownStarted = true;
+        var left = 3;
+        function tickCountdown() {
+          if (msg) {
+            msg.innerText = left > 0
+              ? ("居民计划已就绪，" + left + " 秒后开始…")
+              : "开始！";
+          }
+          if (left <= 0) {
+            window.revealSimMap();
+            return;
+          }
+          left -= 1;
+          setTimeout(tickCountdown, 1000);
+        }
+        tickCountdown();
+      }
+    }
+    window.renderInitProgress = renderInit;
+
+    var pollTimer = null;
+    function scheduleStatusPoll() {
+      if (pollTimer) clearTimeout(pollTimer);
+      var overlay = document.getElementById("init-loading-overlay");
+      var leftLock = document.getElementById("left-panel-lock");
+      var initVisible = (overlay && !overlay.classList.contains("hidden"))
+        || (leftLock && !leftLock.classList.contains("hidden"));
+      var delay = initVisible ? 400 : 3000;
+      pollTimer = setTimeout(function () {
+        pollStatus();
+        scheduleStatusPoll();
+      }, delay);
+    }
+
+    function pollStatus() {
+      fetch("/simulator_status/")
+        .then(function (resp) { return resp.json(); })
+        .then(function (data) {
+          renderLog(data.log && data.log.events);
+          renderLlm(data.llm);
+          renderInit(data.init);
+          renderDebug(data.debug);
+        })
+        .catch(function () { /* backend may not be up yet */ });
+    }
+
+    resetUiOnNewGame();
+    pollStatus();
+    scheduleStatusPoll();
+
+    // —— 居民详情面板 ——
+    var selectedPersona = null;
+    var personaDetailTimer = null;
+    var personaDetailPanel = document.getElementById("persona-detail-panel");
+    var personaDetailBody = document.getElementById("persona-detail-body");
+    var personaDetailTitle = document.getElementById("persona-detail-title");
+    var residentsList = document.querySelector(".sim-residents-list");
+
+    function tickModeLabel(mode) {
+      var map = {
+        default: "待机/规划",
+        path_walking: "行走中",
+        path_arrived: "已到达",
+        chat: "对话中"
+      };
+      return map[mode] || mode || "—";
+    }
+
+    function renderPersonaDetail(trace) {
+      if (!personaDetailBody) return;
+      if (!trace || !trace.decision) {
+        personaDetailBody.innerHTML = '<p style="color:#6a6a78">暂无追踪数据，等待该居民完成首次决策…</p>';
+        return;
+      }
+      var d = trace.decision || {};
+      var t = trace.timing || {};
+      var n = trace.next || {};
+      var remain = t.act_remaining_min;
+      var remainText = (remain === null || remain === undefined) ? "—" : (remain + " 分钟");
+
+      var html = '';
+      html += '<div class="persona-detail-section"><h4>当前决策</h4>';
+      html += '<div class="persona-detail-grid">';
+      html += '<div class="persona-detail-kv"><div class="k">行动</div><div class="v">' + escapeHtml(d.current_action || "—") + '</div></div>';
+      html += '<div class="persona-detail-kv"><div class="k">状态</div><div class="v">' + escapeHtml(tickModeLabel(d.tick_mode)) + '</div></div>';
+      html += '<div class="persona-detail-kv"><div class="k">位置</div><div class="v">' + escapeHtml(d.location || "—") + '</div></div>';
+      html += '<div class="persona-detail-kv"><div class="k">路径剩余</div><div class="v">' + (d.path_tiles_remaining != null ? d.path_tiles_remaining + " 格" : "—") + '</div></div>';
+      if (d.chatting_with) {
+        html += '<div class="persona-detail-kv" style="grid-column:1/-1"><div class="k">对话对象</div><div class="v">' + escapeHtml(d.chatting_with) + '</div></div>';
+      }
+      html += '</div></div>';
+
+      html += '<div class="persona-detail-section"><h4>决策剩余时间</h4>';
+      html += '<div class="persona-detail-remaining">' + escapeHtml(remainText) + '</div>';
+      html += '<div class="persona-detail-grid" style="margin-top:8px">';
+      html += '<div class="persona-detail-kv"><div class="k">游戏时间</div><div class="v">' + escapeHtml(t.game_time_hm || "—") + '</div></div>';
+      html += '<div class="persona-detail-kv"><div class="k">结束于</div><div class="v">' + escapeHtml(t.act_end_hm || "—") + '</div></div>';
+      html += '<div class="persona-detail-kv"><div class="k">开始于</div><div class="v">' + escapeHtml(t.act_start_hm || "—") + '</div></div>';
+      html += '<div class="persona-detail-kv"><div class="k">计划时长</div><div class="v">' + (t.act_duration_min != null ? t.act_duration_min + " 分钟" : "—") + '</div></div>';
+      html += '</div></div>';
+
+      html += '<div class="persona-detail-section"><h4>下一步</h4>';
+      html += '<div class="persona-detail-kv"><div class="k">日程当前块</div><div class="v">' + escapeHtml(n.schedule_current || "—") + '</div></div>';
+      html += '<div class="persona-detail-kv" style="margin-top:6px"><div class="k">预计下一项</div><div class="v">' + escapeHtml(n.schedule_next || "—");
+      if (n.estimated_in_min != null) {
+        html += ' <span style="color:#6a8ab8">（约 ' + n.estimated_in_min + ' 分钟后）</span>';
+      }
+      html += '</div></div></div>';
+
+      var llmCalls = trace.llm_calls || [];
+      html += '<div class="persona-detail-section"><h4>模型请求 · ' + llmCalls.length + '</h4>';
+      if (!llmCalls.length) {
+        html += '<p style="color:#6a6a78;font-size:0.82em">本居民暂无模型请求记录。'
+          + '常见原因：① 行动走本地启发式（未调 LLM）；② 本局启动前的请求被记在「未知 NPC」；'
+          + '重启 Reverie 并重新开局后应显示首日日程等记录。</p>';
+      } else {
+        llmCalls.slice().reverse().forEach(function (call, idx) {
+          var ok = call.ok !== false;
+          var head = (call.time || "") + " · " + escapeHtml(call.call_type_label || call.call_type || "请求")
+            + " · " + (ok ? "成功" : "失败")
+            + " · " + (call.elapsed || 0) + "s";
+          html += '<div class="persona-llm-item"><div class="persona-llm-head" data-llm-idx="' + idx + '"><span>' + head + '</span><span>▼</span></div>';
+          html += '<div class="persona-llm-body" id="persona-llm-body-' + idx + '">';
+          html += '<div class="persona-llm-block"><div class="lbl">请求</div><div class="persona-llm-pre">' + escapeHtml(call.prompt || call.note || "—") + '</div></div>';
+          html += '<div class="persona-llm-block"><div class="lbl">响应</div><div class="persona-llm-pre">' + escapeHtml(call.response || (ok ? "（空）" : "—")) + '</div></div>';
+          html += '</div></div>';
+        });
+      }
+      html += '</div>';
+
+      var events = trace.events || [];
+      html += '<div class="persona-detail-section"><h4>居民日志 · ' + events.length + '</h4>';
+      if (!events.length) {
+        html += '<p style="color:#6a6a78;font-size:0.82em">暂无专属日志</p>';
+      } else {
+        html += '<div class="persona-event-list">';
+        events.slice().reverse().forEach(function (ev) {
+          html += '<div class="persona-event-item"><span style="color:#5a5a68">' + escapeHtml(ev.time || "") + '</span> ';
+          html += '<span style="color:#8a8a98">[' + escapeHtml(zhLogLevel(ev.level)) + ']</span> ';
+          html += escapeHtml(ev.message || "") + '</div>';
+        });
+        html += '</div>';
+      }
+      html += '</div>';
+
+      if (trace.updated_at) {
+        html += '<p style="color:#5a5a68;font-size:0.72em;margin-top:8px">更新于 ' + escapeHtml(trace.updated_at) + '</p>';
+      }
+      personaDetailBody.innerHTML = html;
+
+      personaDetailBody.querySelectorAll(".persona-llm-head").forEach(function (head) {
+        head.addEventListener("click", function () {
+          var idx = head.getAttribute("data-llm-idx");
+          var body = document.getElementById("persona-llm-body-" + idx);
+          if (body) body.classList.toggle("open");
+        });
+      });
+    }
+
+    function pollPersonaDetail() {
+      if (!selectedPersona) return;
+      fetch("/simulator/persona_detail/?name=" + encodeURIComponent(selectedPersona))
+        .then(function (resp) { return resp.json(); })
+        .then(function (data) {
+          if (data.name) selectedPersona = data.name;
+          renderPersonaDetail(data.trace || {});
+        })
+        .catch(function () {});
+    }
+
+    function schedulePersonaDetailPoll() {
+      if (personaDetailTimer) clearInterval(personaDetailTimer);
+      if (!selectedPersona) return;
+      pollPersonaDetail();
+      personaDetailTimer = setInterval(pollPersonaDetail, 1000);
+    }
+
+    function openPersonaDetail(name) {
+      selectedPersona = name;
+      if (personaDetailTitle) personaDetailTitle.textContent = name;
+      document.querySelectorAll(".resident-card-clickable").forEach(function (card) {
+        card.classList.toggle("selected", card.getAttribute("data-persona-name") === name);
+      });
+      if (personaDetailPanel) {
+        personaDetailPanel.classList.remove("hidden");
+        personaDetailPanel.setAttribute("aria-hidden", "false");
+      }
+      if (residentsList) residentsList.style.visibility = "hidden";
+      schedulePersonaDetailPoll();
+    }
+
+    function closePersonaDetail() {
+      selectedPersona = null;
+      if (personaDetailTimer) {
+        clearInterval(personaDetailTimer);
+        personaDetailTimer = null;
+      }
+      if (personaDetailPanel) {
+        personaDetailPanel.classList.add("hidden");
+        personaDetailPanel.setAttribute("aria-hidden", "true");
+      }
+      if (residentsList) residentsList.style.visibility = "";
+      document.querySelectorAll(".resident-card-clickable").forEach(function (card) {
+        card.classList.remove("selected");
+      });
+    }
+
+    document.querySelectorAll(".resident-card-clickable").forEach(function (card) {
+      card.addEventListener("click", function (e) {
+        if (e.target.closest(".resident-greet-btn")) return;
+        openPersonaDetail(card.getAttribute("data-persona-name"));
+      });
+      card.addEventListener("keydown", function (e) {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openPersonaDetail(card.getAttribute("data-persona-name"));
+        }
+      });
+    });
+    var personaDetailClose = document.getElementById("persona-detail-close");
+    if (personaDetailClose) {
+      personaDetailClose.addEventListener("click", closePersonaDetail);
+    }
+
+    setTimeout(function () {
+      var area = document.querySelector(".sim-map-area.map-hidden");
+      if (area && window.revealSimMap) {
+        var msg = document.getElementById("init-loading-message");
+        if (msg) {
+          msg.innerText = "初始化耗时较长，已显示地图（居民可能仍在规划中）…";
+        }
+        window.revealSimMap();
+      }
+    }, 90000);
+
+    {% if mode == "detective" %}
+    (function stlDetectiveUi() {
+      var simCode = "{{ sim_code|escapejs }}";
+      var accusationVictim = "{{ accusation_victim|escapejs }}";
+      var defaultSearchLoc = "{{ search_location_id|default:'The Rose and Crown Pub'|escapejs }}";
+
+      (function initBriefing() {
+        var modal = document.getElementById("stl-briefing-modal");
+        var body = document.getElementById("stl-briefing-body");
+        var pager = document.getElementById("stl-briefing-pager");
+        var title = document.getElementById("stl-briefing-title");
+        var prevBtn = document.getElementById("stl-briefing-prev");
+        var nextBtn = document.getElementById("stl-briefing-next");
+        var startBtn = document.getElementById("stl-briefing-start");
+        var p1Src = document.getElementById("stl-briefing-page1-src");
+        var p2Src = document.getElementById("stl-briefing-page2-src");
+        if (!modal || !body) return;
+
+        var pages = ["", ""];
+        var idx = 0;
+        var briefingShown = false;
+        var pollTimer = null;
+
+        function loadPagesFromDom() {
+          if (p2Src && p2Src.textContent.trim()) {
+            pages[1] = p2Src.textContent.trim();
+          }
+        }
+        loadPagesFromDom();
+
+        function render() {
+          body.textContent = pages[idx] || "加载中…";
+          if (pager) pager.textContent = (idx + 1) + " / 2";
+          if (title) title.textContent = idx === 0 ? "前情提要" : "玩法教学";
+          if (prevBtn) prevBtn.style.display = idx > 0 ? "" : "none";
+          if (nextBtn) nextBtn.style.display = idx < 1 ? "" : "none";
+          if (startBtn) startBtn.style.display = idx >= 1 ? "" : "none";
+        }
+
+        function openBriefing() {
+          if (briefingShown) return;
+          briefingShown = true;
+          idx = 0;
+          render();
+          modal.classList.remove("hidden");
+          modal.setAttribute("aria-hidden", "false");
+        }
+
+        function closeBriefing() {
+          modal.classList.add("hidden");
+          modal.setAttribute("aria-hidden", "true");
+          if (pollTimer) {
+            clearInterval(pollTimer);
+            pollTimer = null;
+          }
+          fetch("/api/detective/briefing_ack/", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ sim_code: simCode })
+          }).catch(function () {});
+        }
+
+        if (nextBtn) {
+          nextBtn.addEventListener("click", function () {
+            if (idx < 1) { idx += 1; render(); }
+          });
+        }
+        if (prevBtn) {
+          prevBtn.addEventListener("click", function () {
+            if (idx > 0) { idx -= 1; render(); }
+          });
+        }
+        if (startBtn) {
+          startBtn.addEventListener("click", closeBriefing);
+        }
+
+        function applyBriefingData(data) {
+          if (!data || !data.ok) return false;
+          if (data.page1) {
+            pages[0] = data.page1;
+            if (p1Src) p1Src.textContent = data.page1;
+          }
+          if (data.page2) {
+            pages[1] = data.page2;
+            if (p2Src) p2Src.textContent = data.page2;
+          }
+          if (idx === 0 && pages[0]) body.textContent = pages[0];
+          return !!data.ready;
+        }
+
+        function pollBriefingThenShow() {
+          loadPagesFromDom();
+          if (!pages[1] && p2Src && p2Src.textContent.trim()) {
+            pages[1] = p2Src.textContent.trim();
+          }
+          if (!pages[0]) {
+            pages[0] = "正在载入案情，请稍候…";
+          }
+          openBriefing();
+
+          var attempts = 0;
+          var maxAttempts = 45;
+          function tick() {
+            attempts += 1;
+            fetch("/api/detective/briefing/?sim_code=" + encodeURIComponent(simCode))
+              .then(function (r) { return r.json(); })
+              .then(function (data) {
+                applyBriefingData(data);
+                if (data && data.ready && pollTimer) {
+                  clearInterval(pollTimer);
+                  pollTimer = null;
+                }
+              })
+              .catch(function () {});
+            if (attempts >= maxAttempts && pollTimer) {
+              clearInterval(pollTimer);
+              pollTimer = null;
+            }
+          }
+          tick();
+          pollTimer = setInterval(tick, 2000);
+        }
+
+        window.showDetectiveBriefingWhenReady = function () {
+          if (briefingShown) return;
+          pollBriefingThenShow();
+        };
+      })();
+      var STL_TOPIC_META = {
+        whereabouts_night: {
+          label: "案发当晚行踪",
+          question: "案发当晚你在哪里？当时在做什么？有没有人能证明？"
+        },
+        relationship_with_victim: {
+          label: "与死者关系",
+          question: "你和受害者是什么关系？最近有见过他吗？当时气氛怎么样？"
+        },
+        any_weird_behavior: {
+          label: "可疑之处",
+          question: "案发前后你有没有注意到什么异常、争吵或可疑的人？"
+        },
+        alibi: {
+          label: "不在场证明",
+          question: "你能详细说说案发时段的不在场证明吗？"
+        }
+      };
+      var TONE_ZH = {calm: "平静", nervous: "紧张", hostile: "抵触"};
+      var interviewModal = document.getElementById("stl-interview-modal");
+      var interviewTitle = document.getElementById("stl-interview-title");
+      var interviewGreeting = document.getElementById("stl-interview-greeting");
+      var interviewTopics = document.getElementById("stl-interview-topics");
+      var interviewAnswer = document.getElementById("stl-interview-answer");
+      var interviewQuestion = document.getElementById("stl-interview-ask-custom");
+      var interviewTextarea = document.getElementById("stl-interview-question");
+      var currentInterviewNpc = null;
+      var interviewBusy = false;
+      var interviewReady = false;
+
+      function stlPost(cmdType, payload) {
+        payload = payload || {};
+        payload.sim_code = simCode;
+        payload.cmd_type = cmdType;
+        return fetch("/api/detective/action/", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload)
+        }).then(function (r) { return r.json(); });
+      }
+
+      function setInterviewBusy(busy) {
+        interviewBusy = busy;
+        interviewTopics.querySelectorAll("button").forEach(function (btn) {
+          btn.disabled = busy;
+        });
+        if (interviewQuestion) interviewQuestion.disabled = busy;
+      }
+
+      function closeInterview() {
+        if (!interviewModal) return;
+        interviewModal.classList.add("hidden");
+        interviewModal.setAttribute("aria-hidden", "true");
+        currentInterviewNpc = null;
+        setInterviewBusy(false);
+      }
+
+      function renderInterviewTopics(topicKeys) {
+        if (!interviewTopics) return;
+        interviewTopics.innerHTML = "";
+        (topicKeys || []).forEach(function (topic) {
+          var meta = STL_TOPIC_META[topic] || {label: topic, question: "关于" + topic + "，你知道什么？"};
+          var btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "stl-interview-topic-btn";
+          btn.textContent = meta.label;
+          btn.addEventListener("click", function () {
+            askNpc(topic, meta.question);
+          });
+          interviewTopics.appendChild(btn);
+        });
+      }
+
+      function showNpcAnswer(payload, err) {
+        if (!interviewAnswer) return;
+        if (err || !payload || !payload.content) {
+          interviewAnswer.className = "stl-interview-answer";
+          interviewAnswer.innerHTML = err || (payload && payload.error) || "对方没有回答。";
+          return;
+        }
+        var tone = TONE_ZH[payload.tone] || payload.tone || "";
+        interviewAnswer.className = "stl-interview-answer";
+        interviewAnswer.innerHTML = payload.content
+          + (tone ? '<span class="stl-interview-answer-tone">语气：' + tone + "</span>" : "");
+        if (currentInterviewNpc) {
+          var underscored = currentInterviewNpc.replace(/ /g, "_");
+          var chatEl = document.getElementById("chat__" + underscored);
+          if (chatEl) {
+            var short = payload.content.length > 48
+              ? payload.content.slice(0, 48) + "…" : payload.content;
+            chatEl.textContent = short;
+          }
+        }
+      }
+
+      function askNpc(topic, question) {
+        if (!currentInterviewNpc || interviewBusy) return;
+        setInterviewBusy(true);
+        if (interviewAnswer) {
+          interviewAnswer.className = "stl-interview-answer";
+          interviewAnswer.innerHTML = '<span class="stl-interview-loading">对方正在组织语言…</span>';
+        }
+        stlPost("ask", {
+          npc_name: currentInterviewNpc,
+          topic: topic || "general",
+          question: question || "请把你所知道的说出来。"
+        }).then(function (resp) {
+          if (resp.ok === false) {
+            showNpcAnswer(null, resp.error || "询问失败");
+          } else {
+            showNpcAnswer(resp.payload || resp, null);
+          }
+        }).catch(function () {
+          showNpcAnswer(null, "网络错误，请确认后端已启动。");
+        }).finally(function () {
+          setInterviewBusy(false);
+        });
+      }
+
+      function applyInterviewReady(st) {
+        interviewReady = !!(st && st.interview_ready);
+        document.querySelectorAll("[data-stl-greet]").forEach(function (btn) {
+          btn.disabled = !interviewReady;
+          btn.title = interviewReady ? "" : "案件与居民日程准备中，请稍候…";
+        });
+      }
+
+      function openInterview(name) {
+        if (name === accusationVictim) return;
+        if (!interviewReady) {
+          alert("案件与居民日程尚在准备中，请等待左侧初始化完成。");
+          return;
+        }
+        if (!interviewModal) return;
+        currentInterviewNpc = name;
+        interviewModal.classList.remove("hidden");
+        interviewModal.setAttribute("aria-hidden", "false");
+        if (interviewTitle) interviewTitle.textContent = "询问 · " + name;
+        if (interviewGreeting) interviewGreeting.textContent = "正在接触 " + name + "…";
+        if (interviewAnswer) {
+          interviewAnswer.className = "stl-interview-answer empty";
+          interviewAnswer.textContent = "选择上方话题，或在下方写下你想问的话。";
+        }
+        if (interviewTextarea) interviewTextarea.value = "";
+        renderInterviewTopics([]);
+        setInterviewBusy(true);
+        stlPost("greet", {npc_name: name}).then(function (resp) {
+          var payload = resp.payload || resp;
+          if (interviewGreeting) {
+            interviewGreeting.textContent = payload.greeting
+              || ((resp.ok === false) ? (resp.error || "无法接触对方") : "对方愿意交谈。");
+          }
+          renderInterviewTopics(payload.topics_available || Object.keys(STL_TOPIC_META));
+        }).catch(function () {
+          if (interviewGreeting) interviewGreeting.textContent = "无法接触对方（请确认后端已启动）。";
+          renderInterviewTopics(Object.keys(STL_TOPIC_META));
+        }).finally(function () {
+          setInterviewBusy(false);
+        });
+      }
+
+      if (interviewModal) {
+        interviewModal.addEventListener("click", function (e) {
+          if (!e.target.closest(".stl-interview-card")) {
+            closeInterview();
+          }
+        });
+        var closeBtn = document.getElementById("stl-interview-close-btn");
+        if (closeBtn) {
+          closeBtn.addEventListener("click", function (e) {
+            e.preventDefault();
+            closeInterview();
+          });
+        }
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && !interviewModal.classList.contains("hidden")) {
+            closeInterview();
+          }
+        });
+      }
+      if (interviewQuestion) {
+        interviewQuestion.addEventListener("click", function () {
+          var q = (interviewTextarea && interviewTextarea.value.trim()) || "";
+          if (!q) {
+            if (interviewAnswer) {
+              interviewAnswer.className = "stl-interview-answer";
+              interviewAnswer.textContent = "请先写下你想问的问题。";
+            }
+            return;
+          }
+          askNpc("general", q);
+        });
+      }
+
+      function refreshStlState() {
+        fetch("/api/detective/state/?sim_code=" + encodeURIComponent(simCode))
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            var st = data.state || {};
+            updateHudMeta(st);
+            applyDetectiveGameOver(st);
+            applyInterviewReady(st);
+            if (st.evidence_log) {
+              renderNotebook(st.evidence_log);
+            }
+            var titleEl = document.getElementById("stl-case-title");
+            if (titleEl && st.case_title) {
+              titleEl.innerText = "侦探 · " + st.case_title;
+            }
+            var briefEl = document.getElementById("stl-case-brief");
+            if (briefEl && st.one_liner) {
+              briefEl.innerText = st.one_liner;
+            }
+            if (st.victim && st.victim !== accusationVictim) {
+              accusationVictim = st.victim;
+              document.querySelectorAll(".resident-card-clickable").forEach(function (card) {
+                var n = card.getAttribute("data-persona-name");
+                if (n === accusationVictim) {
+                  card.classList.add("resident-dead");
+                }
+              });
+            }
+            var searchBtn = document.getElementById("stl-search");
+            if (searchBtn && st.murder_location) {
+              searchBtn.setAttribute("data-location-id", st.murder_location);
+            }
+            if (searchBtn && st.search_button_label) {
+              searchDefaultLabel = st.search_button_label;
+              if (!searchBusy) {
+                searchBtn.textContent = st.search_button_label;
+              }
+            }
+            if (window.updateGameTimeFromMovement && st.game_time_hm) {
+              window.updateGameTimeFromMovement({game_time_hm: st.game_time_hm, step: st.step});
+            }
+          }).catch(function () {
+            var el = document.getElementById("stl-hud-meta");
+            if (el) el.innerText = "案件状态暂不可用（请确认后端已启动）";
+          });
+      }
+      var adv = null;
+      var acc = document.getElementById("stl-accuse");
+      var search = document.getElementById("stl-search");
+      var searchModal = document.getElementById("stl-search-modal");
+      var searchTitle = document.getElementById("stl-search-title");
+      var searchNarrative = document.getElementById("stl-search-narrative");
+      var searchEvidence = document.getElementById("stl-search-evidence");
+      var searchBusy = false;
+      var searchDefaultLabel = search ? search.textContent : "搜现场";
+      var cachedEvidenceLog = [];
+      var notebookModal = document.getElementById("stl-notebook-modal");
+      var notebookList = document.getElementById("stl-notebook-list");
+      var notebookHint = document.getElementById("stl-notebook-hint");
+      var notebookCount = document.getElementById("stl-notebook-count");
+      var searchFootnote = document.getElementById("stl-search-footnote");
+      var searchOpenNotebook = document.getElementById("stl-search-open-notebook");
+
+      function unwrapStlPayload(resp) {
+        if (!resp) return {ok: false, error: "后端无响应"};
+        if (resp.ok === false) {
+          return {ok: false, error: resp.error || "请求失败"};
+        }
+        var p = resp.payload;
+        if (p && typeof p === "object" && (
+          p.scene_narrative !== undefined || p.newly_found !== undefined
+          || p.evidence_log !== undefined
+        )) {
+          return {ok: true, data: p};
+        }
+        if (resp.scene_narrative !== undefined || resp.newly_found !== undefined) {
+          return {ok: true, data: resp};
+        }
+        return {ok: true, data: p || resp || {}};
+      }
+
+      function renderEvidenceItems(container, items, options) {
+        if (!container) return;
+        container.innerHTML = "";
+        options = options || {};
+        (items || []).forEach(function (item) {
+          var li = document.createElement("li");
+          li.className = "stl-search-evidence-item" + (item.is_key ? " key" : "");
+          var idEl = document.createElement("div");
+          idEl.className = "stl-search-evidence-id";
+          var locLabel = item.location_label || item.location || "";
+          idEl.textContent = (item.is_key ? "关键物证 · " : "物证 · ")
+            + (item.evidence_id || "—")
+            + (locLabel ? " · " + locLabel : "");
+          li.appendChild(idEl);
+          if (item.discovery_line) {
+            var disc = document.createElement("div");
+            disc.textContent = item.discovery_line;
+            li.appendChild(disc);
+          }
+          var desc = document.createElement("div");
+          desc.style.marginTop = "6px";
+          desc.style.color = "#b8b8c4";
+          desc.textContent = item.description || "";
+          li.appendChild(desc);
+          if (item.points_to_npc && options.showPoints) {
+            var pt = document.createElement("div");
+            pt.style.marginTop = "4px";
+            pt.style.fontSize = "12px";
+            pt.style.color = "#9a8ab8";
+            pt.textContent = "关联：「" + item.points_to_npc + "」";
+            li.appendChild(pt);
+          }
+          if (item.found_at) {
+            var meta = document.createElement("div");
+            meta.style.marginTop = "4px";
+            meta.style.fontSize = "11px";
+            meta.style.color = "#6a6a78";
+            meta.textContent = "记录于 " + item.found_at;
+            li.appendChild(meta);
+          }
+          container.appendChild(li);
+        });
+      }
+
+      function updateNotebookCount(n) {
+        if (notebookCount) notebookCount.textContent = String(n || 0);
+      }
+
+      function renderNotebook(log) {
+        cachedEvidenceLog = log || [];
+        updateNotebookCount(cachedEvidenceLog.length);
+        if (!notebookList) return;
+        notebookList.innerHTML = "";
+        if (!cachedEvidenceLog.length) {
+          if (notebookHint) {
+            notebookHint.style.display = "";
+            notebookHint.textContent = "还没有物证记录。点击「搜现场」搜查案发地点，或与居民对话获取线索。";
+          }
+          return;
+        }
+        if (notebookHint) notebookHint.style.display = "none";
+        renderEvidenceItems(notebookList, cachedEvidenceLog, {showPoints: true});
+      }
+
+      function openNotebookModal() {
+        if (!notebookModal) return;
+        renderNotebook(cachedEvidenceLog);
+        notebookModal.classList.remove("hidden");
+        notebookModal.setAttribute("aria-hidden", "false");
+      }
+
+      function closeNotebookModal() {
+        if (!notebookModal) return;
+        notebookModal.classList.add("hidden");
+        notebookModal.setAttribute("aria-hidden", "true");
+      }
+
+      function updateHudMeta(st) {
+        var el = document.getElementById("stl-hud-meta");
+        if (!el) return;
+        var phaseZh = {
+          morning: "上午",
+          afternoon: "下午",
+          evening: "傍晚",
+          night: "夜间"
+        };
+        var count = (st.evidence_log && st.evidence_log.length)
+          || (st.evidence_collected && st.evidence_collected.length)
+          || (st.found_evidence_ids && st.found_evidence_ids.length) || 0;
+        el.innerHTML = "第 " + (st.day || "—") + " 天 · "
+          + (phaseZh[st.day_phase] || st.day_phase || "—")
+          + " · " + (st.game_time_hm || "—")
+          + " · 指认剩余 " + (st.accuse_attempts_left != null ? st.accuse_attempts_left : "—")
+          + " · 证据 <button type=\"button\" class=\"stl-evidence-link\" id=\"stl-evidence-link\">"
+          + count + "</button>"
+          + " · Token " + ((st.meter_snapshot && st.meter_snapshot.total_tokens) || 0);
+        var link = document.getElementById("stl-evidence-link");
+        if (link) {
+          link.addEventListener("click", function (e) {
+            e.preventDefault();
+            openNotebookModal();
+          });
+        }
+      }
+      function closeSearchModal() {
+        if (!searchModal) return;
+        searchModal.classList.add("hidden");
+        searchModal.setAttribute("aria-hidden", "true");
+      }
+
+      function openSearchModal() {
+        if (!searchModal) return;
+        searchModal.classList.remove("hidden");
+        searchModal.setAttribute("aria-hidden", "false");
+      }
+
+      function renderSearchResult(payload, err) {
+        if (!searchNarrative || !searchEvidence) return;
+        searchEvidence.innerHTML = "";
+        if (searchFootnote) searchFootnote.textContent = "";
+        if (searchOpenNotebook) searchOpenNotebook.style.display = "none";
+        if (err) {
+          searchNarrative.textContent = err;
+          openSearchModal();
+          return;
+        }
+        var locLabel = payload.location_label || payload.location || "现场";
+        if (searchTitle) {
+          searchTitle.textContent = "搜查 · " + locLabel;
+        }
+        searchNarrative.textContent = payload.scene_narrative
+          || payload.remaining_hint
+          || "搜查完成。";
+        var items = payload.newly_found || [];
+        renderEvidenceItems(searchEvidence, items, {showPoints: true});
+        if (!items.length) {
+          var known = payload.known_at_location || [];
+          if (known.length) {
+            var sub = document.createElement("li");
+            sub.className = "stl-search-evidence-item";
+            sub.style.borderStyle = "dashed";
+            sub.textContent = "此地已掌握的物证：";
+            searchEvidence.appendChild(sub);
+            known.forEach(function (item) {
+              var li = document.createElement("li");
+              li.className = "stl-search-evidence-item";
+              li.textContent = (item.evidence_id || "") + "：" + (item.description || "");
+              searchEvidence.appendChild(li);
+            });
+          } else if (payload.remaining_hint) {
+            var hint = document.createElement("li");
+            hint.className = "stl-search-evidence-item";
+            hint.textContent = payload.remaining_hint;
+            searchEvidence.appendChild(hint);
+          }
+        }
+        if (payload.evidence_log) {
+          renderNotebook(payload.evidence_log);
+        }
+        var foot = payload.notebook_hint || payload.remaining_hint || "";
+        if (foot && searchFootnote) {
+          searchFootnote.textContent = foot;
+        }
+        if (searchOpenNotebook && (payload.evidence_log || []).length) {
+          searchOpenNotebook.style.display = "";
+        }
+        openSearchModal();
+      }
+
+      function setSearchBusy(busy) {
+        searchBusy = busy;
+        if (!search) return;
+        search.disabled = busy;
+        search.textContent = busy ? "搜查中…" : searchDefaultLabel;
+      }
+
+      function runSearch() {
+        if (!search || searchBusy) return;
+        var loc = search.getAttribute("data-location-id") || defaultSearchLoc;
+        setSearchBusy(true);
+        stlPost("search_location", {location_id: loc})
+          .then(function (resp) {
+            var parsed = unwrapStlPayload(resp);
+            if (!parsed.ok) {
+              renderSearchResult(null, parsed.error || "搜查失败，请确认 Reverie 已启动。");
+              return;
+            }
+            renderSearchResult(parsed.data, null);
+            refreshStlState();
+          })
+          .catch(function () {
+            renderSearchResult(null, "网络错误或后端未响应，请确认 Reverie 已启动。");
+          })
+          .finally(function () {
+            setSearchBusy(false);
+          });
+      }
+
+      if (searchModal) {
+        searchModal.addEventListener("click", function (e) {
+          if (e.target.closest("[data-stl-search-close]")) {
+            closeSearchModal();
+          }
+        });
+        var searchCloseBtn = document.getElementById("stl-search-close-btn");
+        if (searchCloseBtn) {
+          searchCloseBtn.addEventListener("click", closeSearchModal);
+        }
+        var searchDone = document.getElementById("stl-search-done");
+        if (searchDone) {
+          searchDone.addEventListener("click", closeSearchModal);
+        }
+        if (searchOpenNotebook) {
+          searchOpenNotebook.addEventListener("click", function () {
+            closeSearchModal();
+            openNotebookModal();
+          });
+        }
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && searchModal && !searchModal.classList.contains("hidden")) {
+            closeSearchModal();
+          }
+        });
+      }
+
+      var accuseModal = document.getElementById("stl-accuse-modal");
+      var accuseForm = document.getElementById("stl-accuse-form");
+      var accuseResult = document.getElementById("stl-accuse-result");
+      var accuseSubmit = document.getElementById("stl-accuse-submit");
+      var gameOverModal = document.getElementById("stl-gameover-modal");
+      var gameOverShown = false;
+      var detectiveGameOver = false;
+      var ACCUSE_OUTCOME_ZH = {
+        victory_perfect: {title: "完美破案", cls: "victory"},
+        victory_partial: {title: "指认正确（细节有误）", cls: "partial"},
+        defeat_wrong_person: {title: "指认错误", cls: "defeat"},
+        defeat_timeout: {title: "三天期限已到", cls: "defeat"}
+      };
+      var ACCUSE_NARRATION_ZH = {
+        victory_perfect: "你指认了真凶，动机与手法完全吻合。真相终于落地，小镇暂时恢复了表面的平静。",
+        victory_partial: "你抓住了真凶，但动机或手法的推理仍有偏差。尽管如此，关键证据足以让凶手无法脱罪。",
+        defeat_wrong_person: "你指认的人喊冤，证据链难以自洽。真凶趁乱隐入人群，案件沦为悬案。",
+        defeat_timeout: "三天期限已到。小镇继续运转，仿佛什么都没发生，命案仍未了结。"
+      };
+
+      function applyDetectiveGameOver(st) {
+        var over = !!(st && st.game_over && st.phase !== "INIT");
+        detectiveGameOver = over;
+        var actions = document.querySelector(".detective-actions");
+        if (actions) {
+          actions.classList.toggle("disabled", over);
+        }
+        if (acc) {
+          acc.disabled = over;
+          acc.textContent = over ? "案件已结案" : "指认凶手";
+        }
+        if (search) search.disabled = over;
+        var nb = document.getElementById("stl-notebook");
+        if (nb) nb.disabled = over;
+        document.querySelectorAll(".resident-card-clickable").forEach(function (card) {
+          if (over) {
+            card.style.pointerEvents = "none";
+            card.style.opacity = "0.55";
+          } else {
+            card.style.pointerEvents = "";
+            card.style.opacity = "";
+          }
+        });
+        if (over && !gameOverShown) {
+          showGameOverModal({
+            reveal: st.reveal,
+            meter_snapshot: st.meter_snapshot,
+            narration: pickGameOverNarration(st),
+            outcome: pickGameOverOutcome(st)
+          });
+        }
+      }
+
+      function pickGameOverOutcome(st) {
+        var hist = st.accuse_history;
+        if (hist && hist.length) {
+          return hist[hist.length - 1].outcome;
+        }
+        if (st.timeout) return "defeat_timeout";
+        return "defeat_wrong_person";
+      }
+
+      function pickGameOverNarration(st) {
+        var hist = st.accuse_history;
+        if (hist && hist.length) {
+          var last = hist[hist.length - 1];
+          return ACCUSE_NARRATION_ZH[last.outcome] || "";
+        }
+        if (st.timeout) return ACCUSE_NARRATION_ZH.defeat_timeout;
+        return "";
+      }
+
+      function formatMeterBlock(meter) {
+        meter = meter || {};
+        var lines = [
+          "请求次数：" + (meter.requests || 0),
+          "Prompt Token：" + (meter.prompt_tokens || 0),
+          "Completion Token：" + (meter.completion_tokens || 0),
+          "合计 Token：" + (meter.total_tokens || 0),
+          "预估费用（元）：" + ((meter.estimated_cost_cny || 0).toFixed ? meter.estimated_cost_cny.toFixed(4) : meter.estimated_cost_cny || 0)
+        ];
+        return lines.join("\n");
+      }
+
+      function showGameOverModal(payload) {
+        if (!gameOverModal) return;
+        gameOverShown = true;
+        payload = payload || {};
+        var reveal = payload.reveal || {};
+        var narrEl = document.getElementById("stl-gameover-narration");
+        var storyEl = document.getElementById("stl-gameover-story");
+        var truthEl = document.getElementById("stl-gameover-truth");
+        var meterEl = document.getElementById("stl-gameover-meter");
+        var info = ACCUSE_OUTCOME_ZH[payload.outcome] || {title: "案件结案", cls: ""};
+        if (narrEl) {
+          var narr = payload.narration || "";
+          if (!narr && payload.outcome) {
+            narr = ACCUSE_NARRATION_ZH[payload.outcome] || "";
+          }
+          narrEl.textContent = (info.title ? info.title + "\n\n" : "") + (narr || "小镇恢复了寂静，这一局的故事到此为止。");
+        }
+        if (storyEl) {
+          storyEl.textContent = reveal.briefing_story || reveal.one_liner || "案情回顾暂不可用。";
+        }
+        if (truthEl) {
+          var truthLines = [];
+          if (reveal.victim) truthLines.push("受害者：" + reveal.victim);
+          if (reveal.murderer) truthLines.push("真凶：" + reveal.murderer);
+          if (reveal.motive_text) truthLines.push("动机：" + reveal.motive_text);
+          if (reveal.method_text) truthLines.push("手法：" + reveal.method_text);
+          if (reveal.murder_location) truthLines.push("案发地点：" + reveal.murder_location);
+          truthEl.textContent = truthLines.join("\n") || "真相数据同步中…";
+        }
+        if (meterEl) {
+          meterEl.textContent = formatMeterBlock(payload.meter_snapshot);
+        }
+        gameOverModal.classList.remove("hidden");
+        gameOverModal.setAttribute("aria-hidden", "false");
+      }
+
+      function resetAccuseModal() {
+        if (accuseForm) {
+          accuseForm.classList.remove("hidden");
+          accuseForm.reset();
+        }
+        if (accuseResult) accuseResult.classList.remove("visible");
+        if (accuseSubmit) {
+          accuseSubmit.disabled = false;
+          accuseSubmit.textContent = "提交指认";
+        }
+      }
+
+      function closeAccuseModal() {
+        if (!accuseModal) return;
+        accuseModal.classList.add("hidden");
+        accuseModal.setAttribute("aria-hidden", "true");
+        resetAccuseModal();
+      }
+
+      function openAccuseModal() {
+        if (detectiveGameOver) return;
+        if (!accuseModal) return;
+        resetAccuseModal();
+        accuseModal.classList.remove("hidden");
+        accuseModal.setAttribute("aria-hidden", "false");
+      }
+
+      function showAccuseResult(payload, err) {
+        if (!accuseResult) return;
+        if (payload && payload.game_over) {
+          closeAccuseModal();
+          showGameOverModal({
+            reveal: payload.reveal,
+            meter_snapshot: payload.meter_snapshot,
+            narration: payload.narration,
+            outcome: payload.outcome
+          });
+          applyDetectiveGameOver({game_over: true});
+          refreshStlState();
+          return;
+        }
+        if (accuseForm) accuseForm.classList.add("hidden");
+        accuseResult.classList.add("visible");
+        var outcomeEl = document.getElementById("stl-accuse-outcome");
+        var metaEl = document.getElementById("stl-accuse-meta");
+        var narrEl = document.getElementById("stl-accuse-narration");
+        var doneBtn = document.getElementById("stl-accuse-done");
+        if (doneBtn) doneBtn.textContent = "继续调查";
+        if (err) {
+          if (outcomeEl) {
+            outcomeEl.className = "stl-accuse-outcome defeat";
+            outcomeEl.textContent = "提交失败";
+          }
+          if (metaEl) metaEl.textContent = "";
+          if (narrEl) narrEl.textContent = err;
+          return;
+        }
+        var info = ACCUSE_OUTCOME_ZH[payload.outcome] || {title: "指认结果", cls: ""};
+        if (outcomeEl) {
+          outcomeEl.className = "stl-accuse-outcome " + (info.cls || "");
+          outcomeEl.textContent = "第 " + (payload.accuse_attempt || "—") + " 次指认 · " + info.title;
+        }
+        var meta = "你指认了：" + (payload.accused_npc || "—");
+        if (payload.accuse_attempts_left != null) {
+          meta += " · 剩余 " + payload.accuse_attempts_left + " 次机会";
+        }
+        if (metaEl) metaEl.textContent = meta;
+        if (narrEl) {
+          var narr = payload.narration || "";
+          if (!narr || /^结局：/.test(narr)) {
+            narr = ACCUSE_NARRATION_ZH[payload.outcome] || narr;
+          }
+          narrEl.textContent = narr || "请继续调查。";
+        }
+        refreshStlState();
+      }
+
+      function submitAccuse(fd) {
+        if (detectiveGameOver) return;
+        if (accuseSubmit) {
+          accuseSubmit.disabled = true;
+          accuseSubmit.textContent = "正在宣判…";
+        }
+        fetch("/api/detective/accuse/", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            sim_code: simCode,
+            accused_npc: fd.get("accused_npc"),
+            motive_key: fd.get("motive_key"),
+            method_key: fd.get("method_key")
+          })
+        }).then(function (r) { return r.json(); }).then(function (resp) {
+          if (resp.ok === false) {
+            showAccuseResult(null, resp.error || "指认失败，请稍后重试。");
+            if (accuseSubmit) {
+              accuseSubmit.disabled = false;
+              accuseSubmit.textContent = "提交指认";
+            }
+            return;
+          }
+          showAccuseResult(resp.payload || resp, null);
+        }).catch(function () {
+          showAccuseResult(null, "网络错误或后端未响应，请确认 Reverie 已启动。");
+          if (accuseSubmit) {
+            accuseSubmit.disabled = false;
+            accuseSubmit.textContent = "提交指认";
+          }
+        });
+      }
+
+      if (accuseModal) {
+        accuseModal.addEventListener("click", function (e) {
+          if (!e.target.closest(".stl-interview-card")) {
+            closeAccuseModal();
+          }
+        });
+        var accuseCloseBtn = document.getElementById("stl-accuse-close-btn");
+        if (accuseCloseBtn) {
+          accuseCloseBtn.addEventListener("click", closeAccuseModal);
+        }
+        var accuseCancel = document.getElementById("stl-accuse-cancel");
+        if (accuseCancel) {
+          accuseCancel.addEventListener("click", closeAccuseModal);
+        }
+        var accuseDone = document.getElementById("stl-accuse-done");
+        if (accuseDone) {
+          accuseDone.addEventListener("click", closeAccuseModal);
+        }
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && !accuseModal.classList.contains("hidden")) {
+            closeAccuseModal();
+          }
+        });
+      }
+      if (accuseForm) {
+        accuseForm.addEventListener("submit", function (e) {
+          e.preventDefault();
+          var fd = new FormData(accuseForm);
+          if (!fd.get("accused_npc")) {
+            alert("请先选择嫌疑人。");
+            return;
+          }
+          submitAccuse(fd);
+        });
+      }
+
+      if (acc) {
+        acc.onclick = openAccuseModal;
+      }
+      if (search) {
+        search.onclick = runSearch;
+      }
+      var notebookBtn = document.getElementById("stl-notebook");
+      if (notebookBtn) {
+        notebookBtn.addEventListener("click", openNotebookModal);
+      }
+      if (notebookModal) {
+        notebookModal.addEventListener("click", function (e) {
+          if (e.target.closest("[data-stl-notebook-close]")) {
+            closeNotebookModal();
+          }
+        });
+        var notebookCloseBtn = document.getElementById("stl-notebook-close-btn");
+        if (notebookCloseBtn) {
+          notebookCloseBtn.addEventListener("click", closeNotebookModal);
+        }
+        var notebookDone = document.getElementById("stl-notebook-done");
+        if (notebookDone) {
+          notebookDone.addEventListener("click", closeNotebookModal);
+        }
+        document.addEventListener("keydown", function (e) {
+          if (e.key === "Escape" && notebookModal && !notebookModal.classList.contains("hidden")) {
+            closeNotebookModal();
+          }
+        });
+      }
+      window.stlGreetNpc = function (name) {
+        openInterview(name);
+      };
+      document.querySelectorAll("[data-stl-greet]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var name = btn.getAttribute("data-stl-greet");
+          if (name && window.stlGreetNpc) window.stlGreetNpc(name);
+        });
+      });
+      setInterval(refreshStlState, 2500);
+      refreshStlState();
+    })();
+    {% endif %}
+  })();
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.55.2/dist/phaser.js"></script>
 {% include 'home/main_script.html' %}
+{% if mode == "detective" %}
+<script>
+(function () {
+  if (!window.showDetectiveBriefingWhenReady) return;
+  var origReveal = window.revealSimMap;
+  window.revealSimMap = function () {
+    if (origReveal) origReveal.apply(this, arguments);
+    window.showDetectiveBriefingWhenReady();
+  };
+  setTimeout(function () {
+    var overlay = document.getElementById("init-loading-overlay");
+    if (overlay && overlay.classList.contains("hidden")) {
+      window.showDetectiveBriefingWhenReady();
+    }
+  }, 500);
+})();
+</script>
+{% endif %}
 {% endblock content %}
-

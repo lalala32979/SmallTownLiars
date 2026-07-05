@@ -158,7 +158,16 @@ class Scratch:
     # e.g., [(50, 10), (49, 10), (48, 10), ...]
     self.planned_path = []
 
-    if check_if_file_exists(f_saved): 
+    self.murder_role = ""
+    self.case_secret_json = ""
+    self.nervousness = 0.2
+    self.will_lie_about = []
+    self.exposed_lies = []
+    self.is_dead = False
+    self.cognitive_tier = "core"
+    self.bootstrap_done = False
+
+    if check_if_file_exists(f_saved):
       # If we have a bootstrap file, load that here. 
       scratch_load = json.load(open(f_saved))
 
@@ -231,7 +240,15 @@ class Scratch:
         self.chatting_end_time = None
 
       self.act_path_set = scratch_load["act_path_set"]
-      self.planned_path = scratch_load["planned_path"]
+      self.planned_path = scratch_load.get("planned_path", [])
+
+      self.murder_role = scratch_load.get("murder_role", "")
+      self.case_secret_json = scratch_load.get("case_secret_json", "")
+      self.nervousness = scratch_load.get("nervousness", 0.2)
+      self.will_lie_about = scratch_load.get("will_lie_about", [])
+      self.exposed_lies = scratch_load.get("exposed_lies", [])
+      self.is_dead = scratch_load.get("is_dead", False)
+      self.cognitive_tier = scratch_load.get("cognitive_tier", "core")
 
 
   def save(self, out_json):
@@ -305,6 +322,14 @@ class Scratch:
 
     scratch["act_path_set"] = self.act_path_set
     scratch["planned_path"] = self.planned_path
+
+    scratch["murder_role"] = self.murder_role
+    scratch["case_secret_json"] = self.case_secret_json
+    scratch["nervousness"] = self.nervousness
+    scratch["will_lie_about"] = self.will_lie_about
+    scratch["exposed_lies"] = self.exposed_lies
+    scratch["is_dead"] = self.is_dead
+    scratch["cognitive_tier"] = self.cognitive_tier
 
     with open(out_json, "w") as outfile:
       json.dump(scratch, outfile, indent=2) 
@@ -410,6 +435,12 @@ class Scratch:
     commonset += f"Currently: {self.currently}\n"
     commonset += f"Lifestyle: {self.lifestyle}\n"
     commonset += f"Daily plan requirement: {self.daily_plan_req}\n"
+    case_brief = getattr(self, "case_public_brief", "") or ""
+    if case_brief:
+      commonset += f"Town murder case (public knowledge): {case_brief}\n"
+      chat_hint = getattr(self, "case_chat_hint", "") or ""
+      if chat_hint:
+        commonset += f"Case conversation stance: {chat_hint}\n"
     commonset += f"Current Date: {self.curr_time.strftime('%A %B %d')}\n"
     return commonset
 
@@ -543,19 +574,28 @@ class Scratch:
     """
     if not self.act_address: 
       return True
+
+    if not self.curr_time:
+      return False
       
     if self.chatting_with: 
       end_time = self.chatting_end_time
-    else: 
-      x = self.act_start_time
-      if x.second != 0: 
-        x = x.replace(second=0)
-        x = (x + datetime.timedelta(minutes=1))
-      end_time = (x + datetime.timedelta(minutes=self.act_duration))
+      if not end_time:
+        return False
+      return self.curr_time >= end_time
 
-    if end_time.strftime("%H:%M:%S") == self.curr_time.strftime("%H:%M:%S"): 
+    if not self.act_start_time or self.act_duration is None:
       return True
-    return False
+
+    x = self.act_start_time
+    if x.second != 0: 
+      x = x.replace(second=0)
+      x = (x + datetime.timedelta(minutes=1))
+    end_time = (x + datetime.timedelta(minutes=self.act_duration))
+
+    # Live mode uses a continuous wall-clock game time that rarely lands on the
+    # exact end second; use >= so overdue actions still trigger replanning.
+    return self.curr_time >= end_time
 
 
   def act_summarize(self):

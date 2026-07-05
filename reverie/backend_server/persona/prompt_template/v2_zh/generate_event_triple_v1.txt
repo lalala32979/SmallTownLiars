@@ -1,0 +1,15 @@
+generate_event_triple_v1.txt
+
+Variables:
+!<INPUT 0>! -- Persona's full name.
+!<INPUT 1>! -- Current action description
+!<INPUT 2>! -- Persona's full name.
+
+<commentblockmarker>###</commentblockmarker>
+任务：将输入转为 (主语, 谓语, 宾语) 三元组。谓语和宾语用英文单词（与原版格式一致）。
+
+输入：Sam 正在吃早餐。
+输出：(Sam Johnson, eat, breakfast)
+---
+输入：!<INPUT 0>! 正在 !<INPUT 1>!。
+输出：(!<INPUT 2>!,

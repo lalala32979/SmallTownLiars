@@ -1,0 +1,125 @@
+{% extends 'base.html' %}
+{% load staticfiles %}
+{% block content %}
+<style>
+  html, body.top-navigation {
+    background: #0a0a0c !important;
+    color: #e6e6ea;
+    min-height: 100vh;
+  }
+  .accusation-page {
+    max-width: 640px;
+    margin: 40px auto;
+    padding: 0 20px 48px;
+  }
+  .accusation-page h1 {
+    font-size: 1.6em;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .accusation-page p {
+    color: #8a8a98;
+  }
+  .accusation-card {
+    margin-top: 24px;
+    padding: 24px;
+    background: #14141a;
+    border: 1px solid #2a2a36;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  }
+  .accusation-card label {
+    display: block;
+    margin-bottom: 16px;
+    color: #b8b8c4;
+    font-weight: 500;
+  }
+  .accusation-card input,
+  .accusation-card select {
+    display: block;
+    width: 100%;
+    margin-top: 6px;
+    padding: 10px 12px;
+    background: #1a1a22;
+    border: 1px solid #3a3a48;
+    border-radius: 8px;
+    color: #f0f0f4;
+    font-size: 14px;
+  }
+  .accusation-card button {
+    margin-top: 8px;
+    padding: 10px 20px;
+    background: #3a2028;
+    border: 1px solid #884858;
+    border-radius: 8px;
+    color: #f0f0f4;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .accusation-card button:hover {
+    background: #4a2830;
+  }
+  .accusation-back {
+    display: inline-block;
+    margin-top: 20px;
+    color: #6a8ab8;
+    text-decoration: none;
+  }
+  .accusation-back:hover { color: #8aacd8; }
+  #result {
+    margin-top: 20px;
+    background: #0e0e14;
+    border: 1px solid #24242e;
+    border-radius: 8px;
+    padding: 12px;
+    color: #c8c8d4;
+    font-size: 13px;
+    white-space: pre-wrap;
+  }
+</style>
+<div class="accusation-page">
+  <h1>指认凶手</h1>
+  <p>仿真：{{ sim_code }}</p>
+  <div class="accusation-card">
+    <form id="accuse-form">
+      <label>嫌疑人
+        <input name="accused_npc" value="Wolfgang Schulz">
+      </label>
+      <label>动机
+        <select name="motive_key">
+          <option value="blackmail">债务/勒索灭口</option>
+          <option value="revenge">复仇</option>
+          <option value="jealousy">情感嫉妒</option>
+        </select>
+      </label>
+      <label>手法
+        <select name="method_key">
+          <option value="poison">毒药</option>
+          <option value="stab">刀刺</option>
+        </select>
+      </label>
+      <button type="submit">提交指认</button>
+    </form>
+    <pre id="result"></pre>
+  </div>
+  <a class="accusation-back" href="/detective/{{ sim_code }}/">返回地图</a>
+</div>
+<script>
+document.getElementById("accuse-form").onsubmit = function (e) {
+  e.preventDefault();
+  var fd = new FormData(e.target);
+  fetch("/api/detective/accuse/", {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({
+      sim_code: "{{ sim_code|escapejs }}",
+      accused_npc: fd.get("accused_npc"),
+      motive_key: fd.get("motive_key"),
+      method_key: fd.get("method_key")
+    })
+  }).then(function (r) { return r.json(); }).then(function (data) {
+    document.getElementById("result").innerText = JSON.stringify(data, null, 2);
+  });
+};
+</script>
+{% endblock content %}

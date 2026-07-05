@@ -88,9 +88,13 @@ def execute(persona, maze, personas, plan):
       # Retrieve the target addresses. Again, plan is an action address in its
       # string form. <maze.address_tiles> takes this and returns candidate 
       # coordinates. 
-      if plan not in maze.address_tiles: 
-        maze.address_tiles["Johnson Park:park:park garden"] #ERRORRRRRRR
-      else: 
+      if plan not in maze.address_tiles:
+        fallback = "Johnson Park:park:park garden"
+        if fallback in maze.address_tiles:
+          target_tiles = maze.address_tiles[fallback]
+        else:
+          target_tiles = [persona.scratch.curr_tile]
+      else:
         target_tiles = maze.address_tiles[plan]
 
     # There are sometimes more than one tile returned from this (e.g., a tabe
@@ -142,8 +146,12 @@ def execute(persona, maze, personas, plan):
 
     # Actually setting the <planned_path> and <act_path_set>. We cut the 
     # first element in the planned_path because it includes the curr_tile. 
-    persona.scratch.planned_path = path[1:]
-    persona.scratch.act_path_set = True
+    if not path:
+      persona.scratch.planned_path = []
+      persona.scratch.act_path_set = True
+    else:
+      persona.scratch.planned_path = path[1:]
+      persona.scratch.act_path_set = True
   
   # Setting up the next immediate step. We stay at our curr_tile if there is
   # no <planned_path> left, but otherwise, we go to the next tile in the path.

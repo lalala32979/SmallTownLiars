@@ -1,0 +1,15 @@
+planning_thought_on_convo_v1.txt
+
+Variables:
+!<INPUT 0>! -- All convo utterances
+!<INPUT 1>! -- persona name
+!<INPUT 2>! -- persona name
+!<INPUT 3>! -- persona name
+
+<commentblockmarker>###</commentblockmarker>
+[对话]
+!<INPUT 0>!
+
+从对话中，!<INPUT 1>! 在规划时需要记住什么？以 !<INPUT 2>! 的视角，用一句完整中文：
+
+"!<INPUT 3>!

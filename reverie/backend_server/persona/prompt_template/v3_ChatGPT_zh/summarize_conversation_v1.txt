@@ -1,0 +1,11 @@
+summarize_conversation_v1.txt
+
+Variables:
+!<INPUT 0>! -- init_persona_name
+
+<commentblockmarker>###</commentblockmarker>
+对话：
+!<INPUT 0>!
+
+请用一句中文概括以上对话：
+这是一次关于

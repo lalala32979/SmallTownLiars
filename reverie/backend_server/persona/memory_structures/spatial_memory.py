@@ -96,7 +96,12 @@ class MemoryTree:
     EXAMPLE STR OUTPUT
       "phone, charger, bed, nightstand"
     """
-    curr_world, curr_sector, curr_arena = arena.split(":")
+    # Addresses coming from LLM output can be malformed (extra ":" or an
+    # arena that does not exist); fail soft with "" so callers can fall back.
+    try: 
+      curr_world, curr_sector, curr_arena = arena.split(":")
+    except ValueError: 
+      return ""
 
     if not curr_arena: 
       return ""
@@ -104,7 +109,10 @@ class MemoryTree:
     try: 
       x = ", ".join(list(self.tree[curr_world][curr_sector][curr_arena]))
     except: 
-      x = ", ".join(list(self.tree[curr_world][curr_sector][curr_arena.lower()]))
+      try: 
+        x = ", ".join(list(self.tree[curr_world][curr_sector][curr_arena.lower()]))
+      except: 
+        return ""
     return x
 
 

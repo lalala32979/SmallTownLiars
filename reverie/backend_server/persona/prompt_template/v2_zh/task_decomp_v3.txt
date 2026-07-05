@@ -1,0 +1,24 @@
+task_decomp_v3.txt
+
+Variables:
+!<INPUT 0>! -- Commonset
+!<INPUT 1>! -- Surrounding schedule description
+!<INPUT 2>! -- Persona first name
+!<INPUT 3>! -- Persona first name
+!<INPUT 4>! -- Current action
+!<INPUT 5>! -- curr time range
+!<INPUT 6>! -- Current action duration in min
+!<INPUT 7>! -- Persona first names
+
+<commentblockmarker>###</commentblockmarker>
+请按每 5 分钟一步，列出子任务（中文）。参考格式如下：
+---
+示例：Kelly 在 09:00–12:00 备教案（共 180 分钟）：
+1) Kelly 正在查阅幼儿园课程标准。（时长：15 分钟，剩余：165）
+2) Kelly 正在头脑风暴。（时长：30 分钟，剩余：135）
+…
+---
+!<INPUT 0>!
+!<INPUT 1>!
+请按每 5 分钟一步，列出 !<INPUT 2>! 在 !<INPUT 5>! 期间、当 !<INPUT 3>! 正在 !<INPUT 4>! 时的子任务（总时长 !<INPUT 6>! 分钟，中文）：
+1) !<INPUT 7>! 正在

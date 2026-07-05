@@ -1,7 +1,6 @@
 reverie/backend_server/utils.py
 environment/frontend_server/frontend_server/settings/local.py
 environment/frontend_server/storage/*
-environment/frontend_server/compressed_storage/*
 environment/frontend_server/static_dirs/*
 
 !environment/frontend_server/storage/base_the_ville_isabella_maria_klaus/*
@@ -95,6 +94,20 @@ celerybeat-schedule
 # virtualenv
 venv/
 ENV/
+
+# BYOK runtime (contains API keys)
+environment/frontend_server/temp_storage/llm_runtime.json
+
+# Local process / pytest / runtime logs
+.stl_run.json
+.pytest_cache/
+temp_storage/
+reverie/environment/
+environment/frontend_server/temp_storage/init_progress.json
+environment/frontend_server/temp_storage/llm_stats.json
+environment/frontend_server/temp_storage/persona_traces.json
+environment/frontend_server/temp_storage/server_log.json
+environment/frontend_server/temp_storage/sim_debug.json
 
 # Spyder project settings
 .spyderproject

@@ -1,0 +1,15 @@
+Variables:
+!<INPUT 0>! -- curr action seq
+!<INPUT 1>! -- Objects available
+
+<commentblockmarker>###</commentblockmarker>
+当前活动：睡觉 → 可选 {bed, easel, closet, painting} → bed
+当前活动：画画 → easel
+当前活动：做饭 → stove
+当前活动：看电视 → TV
+当前活动：学习 → desk
+当前活动：打电话 → phone
+---
+当前活动：!<INPUT 0>!
+可选物体：{!<INPUT 1>!}
+请从可选物体中选出最相关的一项（只输出英文名）：

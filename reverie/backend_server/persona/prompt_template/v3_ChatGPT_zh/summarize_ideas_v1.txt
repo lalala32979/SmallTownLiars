@@ -1,0 +1,15 @@
+summarize_ideas_v1.txt
+
+Variables:
+!<INPUT 0>! -- Statements
+!<INPUT 1>! -- agent name
+!<INPUT 2>! -- interviewer question
+
+<commentblockmarker>###</commentblockmarker>
+陈述：
+!<INPUT 0>!
+
+采访者对 !<INPUT 1>! 说：
+"!<INPUT 2>!"
+
+请用中文概括与采访者问题最相关的陈述：

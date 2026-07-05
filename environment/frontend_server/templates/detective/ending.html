@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block content %}
+<style>
+  html, body.top-navigation {
+    background: #0a0a0c !important;
+    color: #e6e6ea;
+    min-height: 100vh;
+  }
+  .ending-page {
+    max-width: 720px;
+    margin: 40px auto;
+    padding: 0 20px 48px;
+  }
+  .ending-page h1 {
+    font-size: 1.6em;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .ending-page p {
+    color: #8a8a98;
+  }
+  #ending-body {
+    margin-top: 24px;
+    background: #14141a;
+    border: 1px solid #2a2a36;
+    border-radius: 12px;
+    padding: 20px;
+    color: #d8d8e0;
+    font-size: 14px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+  }
+  .ending-actions {
+    margin-top: 24px;
+  }
+  .ending-actions a {
+    display: inline-block;
+    padding: 10px 18px;
+    background: #252530;
+    border: 1px solid #454558;
+    border-radius: 8px;
+    color: #e6e6ea;
+    text-decoration: none;
+  }
+  .ending-actions a:hover {
+    background: #323040;
+    color: #fff;
+  }
+</style>
+<div class="ending-page">
+  <h1>结局</h1>
+  <p>仿真：{{ sim_code }}</p>
+  <pre id="ending-body">加载中…</pre>
+  <div class="ending-actions">
+    <a href="/detective_replay/">再来一局</a>
+  </div>
+</div>
+{% endblock content %}

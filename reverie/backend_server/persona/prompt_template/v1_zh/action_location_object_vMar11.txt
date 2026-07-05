@@ -1,0 +1,26 @@
+Variables:
+!<INPUT 0>! -- Persona name
+!<INPUT 1>! -- Persona's current arena
+!<INPUT 2>! -- Persona's current sector
+!<INPUT 3>! -- Persona name
+!<INPUT 4>! -- target sector
+!<INPUT 5>! -- Persona's sector's all arenas
+!<INPUT 6>! -- Curr action seq
+!<INPUT 7>! -- Persona name
+!<INPUT 8>! -- Persona's current sector
+
+<commentblockmarker>###</commentblockmarker>
+任务：在目标 sector 内选择具体场所（arena）。
+
+规则：
+* 若当前区域能完成活动则留下。
+* 除非必要，不要进入他人房间。
+* 必须从给定列表 {…} 中逐字选一项。
+
+示例：做饭 → {kitchen}；买咖啡 → {cafe}
+---
+!<INPUT 0>! 将前往 !<INPUT 1>!，可选场所：{!<INPUT 2>!}
+* 当前区域能完成则留下。
+* 除非必要不要进他人房间。
+!<INPUT 3>! 正在 !<INPUT 4>!。为 !<INPUT 5>!，!<INPUT 6>! 在 !<INPUT 7>! 中应前往（必须从 {!<INPUT 8>!} 中选一项）：
+Answer: {

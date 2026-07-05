@@ -7,6 +7,7 @@ interface with the safe_generate_response function.
 """
 import re
 import datetime
+import json
 import sys
 import ast
 
@@ -15,6 +16,8 @@ sys.path.append('../../')
 from global_methods import *
 from persona.prompt_template.gpt_structure import *
 from persona.prompt_template.print_prompt import *
+from persona.prompt_template import prompt_locale
+from persona.cognitive_modules.action_fastpath import filter_accessible_sectors
 
 def get_random_alphanumeric(i=6, j=6): 
   """
@@ -54,7 +57,7 @@ def run_gpt_prompt_wake_up_hour(persona, test_input=None, verbose=False):
     return prompt_input
 
   def __func_clean_up(gpt_response, prompt=""):
-    cr = int(gpt_response.strip().lower().split("am")[0])
+    cr = prompt_locale.parse_wake_hour(gpt_response)
     return cr
   
   def __func_validate(gpt_response, prompt=""): 
@@ -127,13 +130,20 @@ def run_gpt_prompt_daily_plan(persona,
     return True
 
   def get_fail_safe(): 
-    fs = ['wake up and complete the morning routine at 6:00 am', 
+    fs = ['早上 8 点起床并完成晨间例行', 
+          '早上 7 点吃早餐', 
+          '上午 8 点到 12 点看书', 
+          '中午 12 点吃午饭', 
+          '下午 1 点到 4 点休息', 
+          '晚上 7 点到 8 点看电视放松', 
+          '晚上 11 点准备就寝'] if prompt_locale.is_zh() else [
+          'wake up and complete the morning routine at 6:00 am', 
           'eat breakfast at 7:00 am', 
           'read a book from 8:00 am to 12:00 pm', 
           'have lunch at 12:00 pm', 
           'take a nap from 1:00 pm to 4:00 pm', 
           'relax and watch TV from 7:00 pm to 8:00 pm', 
-          'go to bed at 11:00 pm'] 
+          'go to bed at 11:00 pm']
     return fs
 
 
@@ -156,6 +166,223 @@ def run_gpt_prompt_daily_plan(persona,
                       prompt_input, prompt, output)
     
   return output, [output, prompt, gpt_param, prompt_input, fail_safe]
+
+
+def run_gpt_prompt_bootstrap_daily_plan(persona,
+                                        lookahead_min=180,
+                                        maze=None,
+                                        test_input=None,
+                                        verbose=False):
+  """
+  One-shot first-day planning: wake-up hour, broad daily plan, and hourly
+  activities from midnight through (current game time + lookahead).
+
+  Replaces the separate wake_up + daily_plan + per-hour schedule LLM chain
+  at simulation bootstrap (~5 calls -> 1 call per agent).
+
+  When fast_bootstrap_action is enabled and maze is provided, also returns
+  sector / arena / game_object for the first hourly activity.
+  """
+  try:
+    from utils import fast_bootstrap_action
+    include_location = fast_bootstrap_action and maze is not None
+  except ImportError:
+    include_location = maze is not None
+
+  def create_prompt_input(persona, lookahead_min, maze=None, test_input=None):
+    if test_input:
+      return test_input
+    try:
+      from utils import day_start_hour, night_skip_enabled
+    except ImportError:
+      day_start_hour = 8
+      night_skip_enabled = True
+    elapsed = (persona.scratch.curr_time.hour * 60
+               + persona.scratch.curr_time.minute)
+    target_min = min(1440, elapsed + lookahead_min)
+    end_hour = max(1, (target_min + 59) // 60)
+    start_hour = day_start_hour if night_skip_enabled else 0
+    hour_labels = [f"{h:02d}:00" for h in range(start_hour, end_hour)]
+    if not hour_labels:
+      hour_labels = [f"{day_start_hour:02d}:00"]
+    rows = [persona.scratch.get_str_iss(),
+            persona.scratch.get_str_lifestyle(),
+            persona.scratch.get_str_curr_date_str(),
+            persona.scratch.get_str_firstname(),
+            str(len(hour_labels)),
+            ", ".join(hour_labels),
+            str(day_start_hour if night_skip_enabled else 0)]
+    if include_location and maze is not None:
+      act_world = maze.access_tile(persona.scratch.curr_tile)["world"]
+      rows.append(", ".join(filter_accessible_sectors(persona, act_world)))
+    else:
+      rows.append("")
+    return rows
+
+  def __func_clean_up(gpt_response, prompt=""):
+    if isinstance(gpt_response, dict):
+      data = gpt_response
+    else:
+      text = str(gpt_response).strip()
+      end = text.rfind("}") + 1
+      data = json.loads(text[:end])
+    wake = int(data.get("wake_up_hour", 8))
+    try:
+      from utils import day_start_hour, night_skip_enabled
+      if night_skip_enabled:
+        wake = day_start_hour
+    except ImportError:
+      pass
+    wake = max(0, min(11, wake))
+    daily_req = data.get("daily_req", [])
+    if isinstance(daily_req, str):
+      daily_req = [daily_req]
+    daily_req = [str(i).strip().rstrip(".") for i in daily_req if str(i).strip()]
+    hourly = data.get("hourly", [])
+    if isinstance(hourly, str):
+      hourly = [hourly]
+    hourly = [str(i).strip().rstrip(".") for i in hourly]
+    out = {"wake_up_hour": wake,
+           "daily_req": daily_req,
+           "hourly": hourly}
+    if include_location:
+      loc = data.get("location") or data
+      out["sector"] = str(loc.get("sector", "")).strip()
+      out["arena"] = str(loc.get("arena", "")).strip()
+      out["game_object"] = str(loc.get("game_object", "")).strip()
+    return out
+
+  def __func_validate(gpt_response, prompt=""):
+    try:
+      data = __func_clean_up(gpt_response, prompt)
+    except Exception:
+      return False
+    if not data.get("hourly"):
+      return False
+    if not data.get("daily_req"):
+      return False
+    # Location is optional — missing sector/arena falls back to home in plan.py.
+    return True
+
+  def get_fail_safe():
+    try:
+      from utils import day_start_hour, night_skip_enabled
+    except ImportError:
+      day_start_hour = 8
+      night_skip_enabled = True
+    hourly = []
+    if night_skip_enabled:
+      hourly = (
+        ["完成晨间例行", "处理日常事务", "短暂休息"]
+        if prompt_locale.is_zh() else
+        ["completing morning routine", "working on daily tasks", "taking a break"]
+      )
+    else:
+      hourly = ["睡觉"] * 11 if prompt_locale.is_zh() else ["sleeping"] * 11
+    if prompt_locale.is_zh():
+      daily_req = [
+        f"早上 {day_start_hour}:00 起床并完成晨间例行",
+        "下午工作",
+        "晚上放松",
+        "午夜前在家休整",
+      ]
+    else:
+      daily_req = [
+        f"wake up and complete the morning routine at {day_start_hour}:00 am",
+        "work through the afternoon",
+        "relax in the evening",
+        "wind down at home before midnight",
+      ]
+    return {
+      "wake_up_hour": day_start_hour if night_skip_enabled else 8,
+      "daily_req": daily_req,
+      "hourly": hourly,
+      "sector": "",
+      "arena": "",
+      "game_object": "",
+    }
+
+  prompt_input = create_prompt_input(persona, lookahead_min, maze, test_input)
+  target_hours = int(prompt_input[4])
+  first = prompt_input[5]
+  day_start = int(prompt_input[6])
+
+  try:
+    from utils import night_skip_enabled
+  except ImportError:
+    night_skip_enabled = True
+
+  if prompt_locale.is_zh():
+    prompt = prompt_locale.build_bootstrap_prompt(
+      prompt_input, include_location, night_skip_enabled)
+    prompt += prompt_locale.append_case_bootstrap_note(persona)
+    example_output = prompt_locale.bootstrap_example_output(
+      include_location, target_hours, day_start)
+    special_instruction = prompt_locale.bootstrap_special_instruction(
+      include_location, target_hours)
+  else:
+    night_note = ""
+    if day_start > 0:
+      night_note = (
+        f"Night hours before {day_start:02d}:00 are skipped in this simulation; "
+        f"do NOT plan sleeping or going to bed. Everyone is active from "
+        f"{day_start:02d}:00 to midnight.\n"
+      )
+
+    prompt = (
+      f"{prompt_input[0]}\n\n"
+      f"Lifestyle: {prompt_input[1]}\n"
+      f"Current date: {prompt_input[2]}\n\n"
+      f"{night_note}"
+      f"Plan {prompt_input[3]}'s active day.\n"
+      f"Provide exactly {target_hours} hourly activity phrases (short, "
+      f"lowercase, no period) for hours: {first}.\n"
+      f"Each phrase completes the sentence \"{prompt_input[3]} is ...\" "
+      f"(e.g. \"opening the cafe\", \"working on research\").\n"
+      f"Never use sleeping, napping, or going to bed.\n\n"
+      f"Output JSON only with keys:\n"
+      f'- "wake_up_hour": integer (use {day_start})\n'
+      f'- "daily_req": array of 4-6 broad daily plan strings\n'
+      f'- "hourly": array of exactly {target_hours} activity strings\n'
+    )
+    if include_location and prompt_input[7]:
+      prompt += (
+        f'- "sector": one of [{prompt_input[7]}] where the FIRST hourly '
+        f'activity happens\n'
+        f'- "arena": a room/area inside that sector (exact name from the map)\n'
+        f'- "game_object": an object in that arena used for the first activity\n'
+      )
+
+    example_output = (
+      '{"wake_up_hour": 8, "daily_req": ["wake up at 8am", "work at cafe"], '
+      '"hourly": ["completing morning routine", "opening the cafe"]'
+    )
+    if include_location:
+      example_output += (
+        ', "sector": "Hobbs Cafe", "arena": "cafe", "game_object": "cooking area"'
+      )
+    example_output += '}'
+    special_instruction = (
+      "Return valid JSON only. hourly must have exactly "
+      f"{target_hours} entries."
+    )
+    if include_location:
+      special_instruction += " sector must be chosen verbatim from the list."
+  fail_safe = get_fail_safe()
+
+  output = ChatGPT_safe_generate_response(
+    prompt, example_output, special_instruction, 2, fail_safe,
+    __func_validate, __func_clean_up, verbose, max_tokens=2048)
+
+  if output is False:
+    output = fail_safe
+  if not output.get("hourly"):
+    output = fail_safe
+
+  if debug or verbose:
+    print("BOOTSTRAP PLAN", persona.scratch.name, output)
+
+  return output, [output, prompt, {}, prompt_input, fail_safe]
 
 
 def run_gpt_prompt_generate_hourly_schedule(persona, 
@@ -231,38 +458,49 @@ def run_gpt_prompt_generate_hourly_schedule(persona,
     fs = "asleep"
     return fs
 
-  # # ChatGPT Plugin ===========================================================
-  # def __chat_func_clean_up(gpt_response, prompt=""): ############
-  #   cr = gpt_response.strip()
-  #   if cr[-1] == ".":
-  #     cr = cr[:-1]
-  #   return cr
+  # ChatGPT Plugin ===========================================================
+  # Chat/reasoning models (DeepSeek) do not reliably continue the legacy
+  # davinci-style prompt; they tend to reply with a preamble or the whole
+  # schedule. The structured-JSON path below asks for just the activity
+  # phrase and is used first; the legacy path remains as a fallback.
+  def __chat_func_clean_up(gpt_response, prompt=""): 
+    cr = str(gpt_response).strip()
+    if cr and cr[-1] == ".":
+      cr = cr[:-1]
+    return cr
 
-  # def __chat_func_validate(gpt_response, prompt=""): ############
-  #   try: __func_clean_up(gpt_response, prompt="")
-  #   except: return False
-  #   return True
+  def __chat_func_validate(gpt_response, prompt=""): 
+    try: 
+      cr = __chat_func_clean_up(gpt_response, prompt="")
+    except: 
+      return False
+    if not cr or "\n" in cr or len(cr) > 120: 
+      return False
+    # Reject preamble-style responses instead of bare activity phrases.
+    lowered = cr.lower()
+    if "activity:" in lowered or "schedule" in lowered or lowered.startswith("here"): 
+      return False
+    return True
 
-  # print ("asdhfapsh8p9hfaiafdsi;ldfj as DEBUG 10") ########
-  # gpt_param = {"engine": "text-davinci-002", "max_tokens": 15, 
-  #              "temperature": 0, "top_p": 1, "stream": False,
-  #              "frequency_penalty": 0, "presence_penalty": 0, "stop": None}
-  # prompt_template = "persona/prompt_template/v3_ChatGPT/generate_hourly_schedule_v2.txt" ########
-  # prompt_input = create_prompt_input(persona, 
-  #                                    curr_hour_str, 
-  #                                    p_f_ds_hourly_org,
-  #                                    hour_str, 
-  #                                    intermission2,
-  #                                    test_input)  ########
-  # prompt = generate_prompt(prompt_input, prompt_template)
-  # example_output = "studying for her music classes" ########
-  # special_instruction = "The output should ONLY include the part of the sentence that completes the last line in the schedule above." ########
-  # fail_safe = get_fail_safe() ########
-  # output = ChatGPT_safe_generate_response(prompt, example_output, special_instruction, 3, fail_safe,
-  #                                         __chat_func_validate, __chat_func_clean_up, True)
-  # if output != False: 
-  #   return output, [output, prompt, gpt_param, prompt_input, fail_safe]
-  # # ChatGPT Plugin ===========================================================
+  gpt_param = {"engine": "text-davinci-002", "max_tokens": 15, 
+               "temperature": 0, "top_p": 1, "stream": False,
+               "frequency_penalty": 0, "presence_penalty": 0, "stop": None}
+  prompt_template = "persona/prompt_template/v3_ChatGPT/generate_hourly_schedule_v2.txt"
+  prompt_input = create_prompt_input(persona, 
+                                     curr_hour_str, 
+                                     p_f_ds_hourly_org,
+                                     hour_str, 
+                                     intermission2,
+                                     test_input)
+  prompt = generate_prompt(prompt_input, prompt_template)
+  example_output = "studying for her music classes"
+  special_instruction = "The output should ONLY include the short activity phrase (a few words) that completes the last line in the schedule above. Do NOT output the whole schedule or any explanation."
+  fail_safe = get_fail_safe()
+  output = ChatGPT_safe_generate_response(prompt, example_output, special_instruction, 3, fail_safe,
+                                          __chat_func_validate, __chat_func_clean_up)
+  if output != False: 
+    return output, [output, prompt, gpt_param, prompt_input, fail_safe]
+  # ChatGPT Plugin ===========================================================
 
 
   gpt_param = {"engine": "text-davinci-003", "max_tokens": 50, 
@@ -414,16 +652,17 @@ def run_gpt_prompt_task_decomp(persona,
     return cr
 
   def __func_validate(gpt_response, prompt=""): 
-    # TODO -- this sometimes generates error 
+    # Actually reject malformed responses so safe_generate_response retries
+    # instead of crashing in func_clean_up (or downstream unpacking).
     try: 
-      __func_clean_up(gpt_response)
+      __func_clean_up(gpt_response, prompt)
     except: 
-      pass
-      # return False
-    return gpt_response
+      return False
+    return True
 
   def get_fail_safe(): 
-    fs = ["asleep"]
+    # Must be shaped like the cleaned output: a list of [task, minutes].
+    fs = [["asleep", duration]]
     return fs
 
   gpt_param = {"engine": "text-davinci-003", "max_tokens": 1000, 
@@ -710,10 +949,14 @@ def run_gpt_prompt_action_arena(action_description,
   output = safe_generate_response(prompt, gpt_param, 5, fail_safe,
                                    __func_validate, __func_clean_up)
   print (output)
-  # y = f"{act_world}:{act_sector}"
-  # x = [i.strip() for i in persona.s_mem.get_str_accessible_sector_arenas(y).split(",")]
-  # if output not in x: 
-  #   output = random.choice(x)
+  # Guard against hallucinated arenas (e.g. "kitchen" in a sector that has
+  # none, or answers containing ":") which would crash address parsing later.
+  y = f"{act_world}:{act_sector}"
+  x = [i.strip() for i in 
+       persona.s_mem.get_str_accessible_sector_arenas(y).split(",") 
+       if i.strip()]
+  if x and output not in x: 
+    output = random.choice(x)
 
   if debug or verbose: 
     print_run_prompts(prompt_template, persona, gpt_param, 
@@ -1285,6 +1528,12 @@ def run_gpt_prompt_decide_to_talk(persona, target_persona, retrieved,test_input=
     else: 
       target_p_desc = f"{target_persona.name} is on the way to {target_act_desc}"
 
+    case_brief = getattr(init_persona.scratch, "case_public_brief", "") or ""
+    if case_brief:
+      context += (
+        f" 镇上刚发生命案，居民在公共场所更愿意互相交谈、交换传闻。"
+        f" {case_brief[:280]}"
+      )
 
     prompt_input = []
     prompt_input += [context]
@@ -1305,14 +1554,15 @@ def run_gpt_prompt_decide_to_talk(persona, target_persona, retrieved,test_input=
   
   def __func_validate(gpt_response, prompt=""): 
     try: 
-      if gpt_response.split("Answer in yes or no:")[-1].strip().lower() in ["yes", "no"]: 
+      ans = prompt_locale.extract_yes_no(gpt_response)
+      if ans in ["yes", "no"]: 
         return True
       return False     
     except:
       return False 
 
   def __func_clean_up(gpt_response, prompt=""):
-    return gpt_response.split("Answer in yes or no:")[-1].strip().lower()
+    return prompt_locale.extract_yes_no(gpt_response)
 
   def get_fail_safe(): 
     fs = "yes"
@@ -1404,14 +1654,14 @@ def run_gpt_prompt_decide_to_react(persona, target_persona, retrieved,test_input
   
   def __func_validate(gpt_response, prompt=""): 
     try: 
-      if gpt_response.split("Answer: Option")[-1].strip().lower() in ["3", "2", "1"]: 
+      if prompt_locale.extract_option(gpt_response) in ["3", "2", "1"]: 
         return True
       return False     
     except:
       return False 
 
   def __func_clean_up(gpt_response, prompt=""):
-    return gpt_response.split("Answer: Option")[-1].strip().lower() 
+    return prompt_locale.extract_option(gpt_response)
 
   def get_fail_safe(): 
     fs = "3"
@@ -1556,8 +1806,12 @@ def run_gpt_prompt_create_conversation(persona, target_persona, curr_loc,
       return False 
 
   def get_fail_safe(init_persona, target_persona): 
-    convo = [[init_persona.name, "Hi!"], 
-             [target_persona.name, "Hi!"]]
+    if prompt_locale.is_zh():
+      convo = [[init_persona.name, "你好！"],
+               [target_persona.name, "嗨，最近怎么样？"]]
+    else:
+      convo = [[init_persona.name, "Hi!"],
+               [target_persona.name, "Hi!"]]
     return convo
 
 
@@ -1633,7 +1887,10 @@ def run_gpt_prompt_summarize_conversation(persona, conversation, test_input=None
   prompt_input = create_prompt_input(conversation, test_input)  ########
   prompt = generate_prompt(prompt_input, prompt_template)
   example_output = "conversing about what to eat for lunch" ########
-  special_instruction = "The output must continue the sentence above by filling in the <fill in> tag. Don't start with 'this is a conversation about...' Just finish the sentence but do not miss any important details (including who are chatting)." ########
+  special_instruction = prompt_locale.conversation_special_instruction(
+    "The output must continue the sentence above by filling in the <fill in> tag. "
+    "Don't start with 'this is a conversation about...' Just finish the sentence "
+    "but do not miss any important details (including who are chatting).")
   fail_safe = get_fail_safe() ########
   output = ChatGPT_safe_generate_response(prompt, example_output, special_instruction, 3, fail_safe,
                                           __chat_func_validate, __chat_func_clean_up, True)
@@ -1890,8 +2147,9 @@ def run_gpt_prompt_event_poignancy(persona, event_description, test_input=None, 
   fail_safe = get_fail_safe() ########
   output = ChatGPT_safe_generate_response(prompt, example_output, special_instruction, 3, fail_safe,
                                           __chat_func_validate, __chat_func_clean_up, True)
-  if output != False: 
-    return output, [output, prompt, gpt_param, prompt_input, fail_safe]
+  if output is False:
+    output = fail_safe
+  return output, [output, prompt, gpt_param, prompt_input, fail_safe]
   # ChatGPT Plugin ===========================================================
 
 
@@ -1961,8 +2219,9 @@ def run_gpt_prompt_thought_poignancy(persona, event_description, test_input=None
   fail_safe = get_fail_safe() ########
   output = ChatGPT_safe_generate_response(prompt, example_output, special_instruction, 3, fail_safe,
                                           __chat_func_validate, __chat_func_clean_up, True)
-  if output != False: 
-    return output, [output, prompt, gpt_param, prompt_input, fail_safe]
+  if output is False:
+    output = fail_safe
+  return output, [output, prompt, gpt_param, prompt_input, fail_safe]
   # ChatGPT Plugin ===========================================================
 
 
@@ -2033,8 +2292,9 @@ def run_gpt_prompt_chat_poignancy(persona, event_description, test_input=None, v
   fail_safe = get_fail_safe() ########
   output = ChatGPT_safe_generate_response(prompt, example_output, special_instruction, 3, fail_safe,
                                           __chat_func_validate, __chat_func_clean_up, True)
-  if output != False: 
-    return output, [output, prompt, gpt_param, prompt_input, fail_safe]
+  if output is False:
+    output = fail_safe
+  return output, [output, prompt, gpt_param, prompt_input, fail_safe]
   # ChatGPT Plugin ===========================================================
 
 
@@ -2232,7 +2492,8 @@ def run_gpt_prompt_agent_chat_summarize_ideas(persona, target_persona, statement
   prompt_input = create_prompt_input(persona, target_persona, statements, curr_context)  ########
   prompt = generate_prompt(prompt_input, prompt_template)
   example_output = 'Jane Doe is working on a project' ########
-  special_instruction = 'The output should be a string that responds to the question.' ########
+  special_instruction = prompt_locale.conversation_special_instruction(
+    'The output should be a string that responds to the question.')
   fail_safe = get_fail_safe() ########
   output = ChatGPT_safe_generate_response(prompt, example_output, special_instruction, 3, fail_safe,
                                           __chat_func_validate, __chat_func_clean_up, True)
@@ -2300,12 +2561,14 @@ def run_gpt_prompt_agent_chat_summarize_relationship(persona, target_persona, st
   prompt_input = create_prompt_input(persona, target_persona, statements)  ########
   prompt = generate_prompt(prompt_input, prompt_template)
   example_output = 'Jane Doe is working on a project' ########
-  special_instruction = 'The output should be a string that responds to the question.' ########
+  special_instruction = prompt_locale.conversation_special_instruction(
+    'The output should be a string that responds to the question.')
   fail_safe = get_fail_safe() ########
   output = ChatGPT_safe_generate_response(prompt, example_output, special_instruction, 3, fail_safe,
                                           __chat_func_validate, __chat_func_clean_up, True)
-  if output != False: 
-    return output, [output, prompt, gpt_param, prompt_input, fail_safe]
+  if output is False:
+    output = fail_safe
+  return output, [output, prompt, gpt_param, prompt_input, fail_safe]
   # ChatGPT Plugin ===========================================================
 
 
@@ -2428,7 +2691,9 @@ def run_gpt_prompt_agent_chat(maze, persona, target_persona,
   prompt_input = create_prompt_input(persona, target_persona, curr_context, init_summ_idea, target_summ_idea)  ########
   prompt = generate_prompt(prompt_input, prompt_template)
   example_output = '[["Jane Doe", "Hi!"], ["John Doe", "Hello there!"] ... ]' ########
-  special_instruction = 'The output should be a list of list where the inner lists are in the form of ["<Name>", "<Utterance>"].' ########
+  special_instruction = prompt_locale.conversation_special_instruction(
+    'The output should be a list of list where the inner lists are in the '
+    'form of ["<Name>", "<Utterance>"]. Utterances must be Chinese.')
   fail_safe = get_fail_safe() ########
   output = ChatGPT_safe_generate_response(prompt, example_output, special_instruction, 3, fail_safe,
                                           __chat_func_validate, __chat_func_clean_up, True)
@@ -2509,7 +2774,8 @@ def run_gpt_prompt_summarize_ideas(persona, statements, question, test_input=Non
   prompt_input = create_prompt_input(persona, statements, question)  ########
   prompt = generate_prompt(prompt_input, prompt_template)
   example_output = 'Jane Doe is working on a project' ########
-  special_instruction = 'The output should be a string that responds to the question.' ########
+  special_instruction = prompt_locale.conversation_special_instruction(
+    'The output should be a string that responds to the question.')
   fail_safe = get_fail_safe() ########
   output = ChatGPT_safe_generate_response(prompt, example_output, special_instruction, 3, fail_safe,
                                           __chat_func_validate, __chat_func_clean_up, True)
@@ -2796,7 +3062,6 @@ def run_gpt_generate_safety_score(persona, comment, test_input=None, verbose=Fal
   return output, [output, prompt, gpt_param, prompt_input, fail_safe]
 
 
-
 def extract_first_json_dict(data_str):
     # Find the first occurrence of a JSON object within the string
     start_idx = data_str.find('{')
@@ -2849,7 +3114,10 @@ def run_gpt_generate_iterative_chat_utt(maze, init_persona, target_persona, retr
     for i in curr_chat:
       convo_str += ": ".join(i) + "\n"
     if convo_str == "": 
-      convo_str = "[The conversation has not started yet -- start it!]"
+      convo_str = (
+        "[对话尚未开始——请用简体中文开场！]"
+        if prompt_locale.is_zh() else
+        "[The conversation has not started yet -- start it!]")
 
     init_iss = f"Here is Here is a brief description of {init_persona.scratch.name}.\n{init_persona.scratch.get_str_iss()}"
     prompt_input = [init_iss, init_persona.scratch.name, retrieved_str, prev_convo_insert,
@@ -2890,7 +3158,7 @@ def run_gpt_generate_iterative_chat_utt(maze, init_persona, target_persona, retr
 
   def get_fail_safe():
     cleaned_dict = dict()
-    cleaned_dict["utterance"] = "..."
+    cleaned_dict["utterance"] = prompt_locale.conversation_fail_safe_utterance()
     cleaned_dict["end"] = False
     return cleaned_dict
 
@@ -2899,8 +3167,9 @@ def run_gpt_generate_iterative_chat_utt(maze, init_persona, target_persona, retr
   prompt_input = create_prompt_input(maze, init_persona, target_persona, retrieved, curr_context, curr_chat) 
   print ("22")
   prompt = generate_prompt(prompt_input, prompt_template)
+  prompt = prompt_locale.append_conversation_footer(prompt, json_output=True)
   print (prompt)
-  fail_safe = get_fail_safe() 
+  fail_safe = get_fail_safe()
   output = ChatGPT_safe_generate_response_OLD(prompt, 3, fail_safe,
                         __chat_func_validate, __chat_func_clean_up, verbose)
   print (output)
@@ -2909,6 +3178,19 @@ def run_gpt_generate_iterative_chat_utt(maze, init_persona, target_persona, retr
                "temperature": 0, "top_p": 1, "stream": False,
                "frequency_penalty": 0, "presence_penalty": 0, "stop": None}
   return output, [output, prompt, gpt_param, prompt_input, fail_safe]
+
+
+def _register_llm_prompt_tags_on_load():
+  """Wrap helpers at import time so star-imports bind tagged functions."""
+  try:
+    import sys
+    from persona.prompt_template.llm_prompt_tags import tag_run_gpt_prompt_module
+    tag_run_gpt_prompt_module(sys.modules[__name__])
+  except Exception:
+    pass
+
+
+_register_llm_prompt_tags_on_load()
 
 
 

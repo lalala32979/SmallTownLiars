@@ -9,12 +9,72 @@ import math
 import random 
 import sys
 import time
+import types
 sys.path.append('../../')
 
 from global_methods import *
 from persona.prompt_template.run_gpt_prompt import *
+from persona.prompt_template import prompt_locale
 from persona.cognitive_modules.retrieve import *
 from persona.cognitive_modules.converse import *
+import runtime_status
+import time_policy
+from persona.cognitive_modules import action_fastpath
+
+# One label per hour of the day; shared by the hourly-schedule prompts.
+HOUR_STR = ["00:00 AM", "01:00 AM", "02:00 AM", "03:00 AM", "04:00 AM", 
+            "05:00 AM", "06:00 AM", "07:00 AM", "08:00 AM", "09:00 AM", 
+            "10:00 AM", "11:00 AM", "12:00 PM", "01:00 PM", "02:00 PM", 
+            "03:00 PM", "04:00 PM", "05:00 PM", "06:00 PM", "07:00 PM",
+            "08:00 PM", "09:00 PM", "10:00 PM", "11:00 PM"]
+
+##############################################################################
+# Schedule block helpers (shorter blocks → more frequent replanning / movement)
+##############################################################################
+
+def _schedule_block_minutes():
+  try:
+    from utils import bootstrap_schedule_block_min
+    return max(5, int(bootstrap_schedule_block_min))
+  except ImportError:
+    return 15
+
+
+def _cap_action_duration(minutes):
+  try:
+    from utils import bootstrap_action_duration_max, fast_bootstrap_action
+    if fast_bootstrap_action:
+      cap = max(5, int(bootstrap_action_duration_max))
+      return max(5, min(int(minutes), cap))
+  except ImportError:
+    pass
+  return int(minutes)
+
+
+def _expand_hourly_to_blocks(activity, total_minutes=60):
+  """Split one hourly activity into several shorter f_daily_schedule entries."""
+  block = _schedule_block_minutes()
+  blocks = []
+  remaining = int(total_minutes)
+  part = 0
+  while remaining > 0:
+    chunk = min(block, remaining)
+    if part == 0:
+      label = activity
+    else:
+      label = f"{activity} (part {part + 1})"
+    blocks.append([label, chunk])
+    remaining -= chunk
+    part += 1
+  return blocks
+
+
+def _append_hourly_activity(persona, activity, total_minutes=60):
+  """Keep hourly_org at hour granularity; expand fine-grained schedule."""
+  persona.scratch.f_daily_schedule_hourly_org += [[activity, total_minutes]]
+  for label, dur in _expand_hourly_to_blocks(activity, total_minutes):
+    persona.scratch.f_daily_schedule += [[label, dur]]
+
 
 ##############################################################################
 # CHAPTER 2: Generate
@@ -136,6 +196,55 @@ def generate_hourly_schedule(persona, wake_up_hour):
     n_m1_hourly_compressed += [[task, duration*60]]
 
   return n_m1_hourly_compressed
+
+
+def ensure_hourly_schedule(persona, lookahead_min=180): 
+  """
+  Lazily extends today's hourly schedule so that it covers the current game
+  time plus <lookahead_min> minutes. This replaces the original behavior of
+  generating all 24 hours upfront (which required ~16-18 sequential LLM calls
+  per persona at simulation start). Each in-game hour now costs a single LLM
+  call, issued just-in-time while the simulation is running.
+
+  <f_daily_schedule_hourly_org> stays hour-granular, so summing its durations
+  tells us how many minutes of today have been planned so far.
+
+  INPUT: 
+    persona: The Persona class instance
+    lookahead_min: how far beyond the current game time the schedule must
+                   extend. Must be >= 180 so that task decomposition and
+                   reaction re-planning (which peek 2 hours ahead) always
+                   find their entries.
+  """
+  covered = 0
+  for task, duration in persona.scratch.f_daily_schedule_hourly_org: 
+    covered += duration
+  if covered >= 1440: 
+    return
+
+  elapsed = (persona.scratch.curr_time.hour * 60 
+             + persona.scratch.curr_time.minute)
+  target = min(1440, elapsed + lookahead_min)
+
+  while covered < target: 
+    hour_index = covered // 60
+    if time_policy.is_skipped_night_hour(hour_index):
+      activity = time_policy.NIGHT_SKIP_ACTIVITY
+    else:
+      prior_hours = []
+      for task, duration in persona.scratch.f_daily_schedule_hourly_org: 
+        prior_hours += [task] * (duration // 60)
+
+      activity = run_gpt_prompt_generate_hourly_schedule(
+                   persona, HOUR_STR[hour_index], prior_hours, HOUR_STR)[0]
+      activity = time_policy.sanitize_activity(activity)
+      runtime_status.log_event(
+        "INFO", 
+        f"{persona.scratch.get_str_firstname()} 计划 "
+        f"{hour_index:02d}:00-{(hour_index + 1) % 24:02d}:00: {activity}")
+
+    _append_hourly_activity(persona, activity, 60)
+    covered += 60
 
 
 def generate_task_decomp(persona, task, duration): 
@@ -299,13 +408,16 @@ def generate_convo_summary(persona, convo):
 
 
 def generate_decide_to_talk(init_persona, target_persona, retrieved): 
-  x =run_gpt_prompt_decide_to_talk(init_persona, target_persona, retrieved)[0]
+  try:
+    x = run_gpt_prompt_decide_to_talk(
+      init_persona, target_persona, retrieved)[0]
+  except Exception:
+    return False
   if debug: print ("GNS FUNCTION: <generate_decide_to_talk>")
 
   if x == "yes": 
     return True
-  else: 
-    return False
+  return False
 
 
 def generate_decide_to_react(init_persona, target_persona, retrieved): 
@@ -417,48 +529,344 @@ def revise_identity(persona):
     for i in val: 
       statements += f"{i.created.strftime('%A %B %d -- %H:%M %p')}: {i.embedding_key}\n"
 
-  # print (";adjhfno;asdjao;idfjo;af", p_name)
-  plan_prompt = statements + "\n"
-  plan_prompt += f"Given the statements above, is there anything that {p_name} should remember as they plan for"
-  plan_prompt += f" *{persona.scratch.curr_time.strftime('%A %B %d')}*? "
-  plan_prompt += f"If there is any scheduling information, be as specific as possible (include date, time, and location if stated in the statement)\n\n"
-  plan_prompt += f"Write the response from {p_name}'s perspective."
-  plan_note = ChatGPT_single_request(plan_prompt)
-  # print (plan_note)
+  with runtime_status.llm_call_context("revise_identity", persona.scratch.name, "npc"):
+    if prompt_locale.is_zh():
+      curr_date = persona.scratch.curr_time.strftime("%Y年%m月%d日")
+      prev_date = (persona.scratch.curr_time - datetime.timedelta(days=1)).strftime("%Y年%m月%d日")
+      plan_prompt = statements + "\n"
+      plan_prompt += (
+        f"根据以上陈述，{p_name} 在规划 {curr_date} 时需要记住什么？"
+        f"若有日程信息请尽量具体（日期、时间、地点）。\n\n"
+        f"以 {p_name} 的第一人称用中文回答。"
+      )
+      thought_prompt = statements + "\n"
+      thought_prompt += (
+        f"根据以上陈述，如何概括 {p_name} 对近期生活的感受？\n\n"
+        f"以 {p_name} 的第一人称用中文回答。"
+      )
+      plan_note = ChatGPT_single_request(plan_prompt)
+      thought_note = ChatGPT_single_request(thought_prompt)
+      currently_prompt = (
+        f"{p_name} 在 {prev_date} 的状态：\n{persona.scratch.currently}\n\n"
+        f"{p_name} 在 {prev_date} 结束时的想法：\n"
+        f"{(plan_note + thought_note).replace(chr(10), '')}\n\n"
+        f"现在是 {curr_date}。请用第三人称写 {p_name} 在 {curr_date} 的状态，"
+        f"反映其在 {prev_date} 结束时的想法。"
+        f"若有日程信息请尽量具体。\n\n"
+        f"格式：\n状态：<新状态>"
+      )
+    else:
+      plan_prompt = statements + "\n"
+      plan_prompt += f"Given the statements above, is there anything that {p_name} should remember as they plan for"
+      plan_prompt += f" *{persona.scratch.curr_time.strftime('%A %B %d')}*? "
+      plan_prompt += f"If there is any scheduling information, be as specific as possible (include date, time, and location if stated in the statement)\n\n"
+      plan_prompt += f"Write the response from {p_name}'s perspective."
+      plan_note = ChatGPT_single_request(plan_prompt)
 
-  thought_prompt = statements + "\n"
-  thought_prompt += f"Given the statements above, how might we summarize {p_name}'s feelings about their days up to now?\n\n"
-  thought_prompt += f"Write the response from {p_name}'s perspective."
-  thought_note = ChatGPT_single_request(thought_prompt)
-  # print (thought_note)
+      thought_prompt = statements + "\n"
+      thought_prompt += f"Given the statements above, how might we summarize {p_name}'s feelings about their days up to now?\n\n"
+      thought_prompt += f"Write the response from {p_name}'s perspective."
+      thought_note = ChatGPT_single_request(thought_prompt)
 
-  currently_prompt = f"{p_name}'s status from {(persona.scratch.curr_time - datetime.timedelta(days=1)).strftime('%A %B %d')}:\n"
-  currently_prompt += f"{persona.scratch.currently}\n\n"
-  currently_prompt += f"{p_name}'s thoughts at the end of {(persona.scratch.curr_time - datetime.timedelta(days=1)).strftime('%A %B %d')}:\n" 
-  currently_prompt += (plan_note + thought_note).replace('\n', '') + "\n\n"
-  currently_prompt += f"It is now {persona.scratch.curr_time.strftime('%A %B %d')}. Given the above, write {p_name}'s status for {persona.scratch.curr_time.strftime('%A %B %d')} that reflects {p_name}'s thoughts at the end of {(persona.scratch.curr_time - datetime.timedelta(days=1)).strftime('%A %B %d')}. Write this in third-person talking about {p_name}."
-  currently_prompt += f"If there is any scheduling information, be as specific as possible (include date, time, and location if stated in the statement).\n\n"
-  currently_prompt += "Follow this format below:\nStatus: <new status>"
-  # print ("DEBUG ;adjhfno;asdjao;asdfsidfjo;af", p_name)
-  # print (currently_prompt)
-  new_currently = ChatGPT_single_request(currently_prompt)
-  # print (new_currently)
-  # print (new_currently[10:])
+      currently_prompt = f"{p_name}'s status from {(persona.scratch.curr_time - datetime.timedelta(days=1)).strftime('%A %B %d')}:\n"
+      currently_prompt += f"{persona.scratch.currently}\n\n"
+      currently_prompt += f"{p_name}'s thoughts at the end of {(persona.scratch.curr_time - datetime.timedelta(days=1)).strftime('%A %B %d')}:\n" 
+      currently_prompt += (plan_note + thought_note).replace('\n', '') + "\n\n"
+      currently_prompt += f"It is now {persona.scratch.curr_time.strftime('%A %B %d')}. Given the above, write {p_name}'s status for {persona.scratch.curr_time.strftime('%A %B %d')} that reflects {p_name}'s thoughts at the end of {(persona.scratch.curr_time - datetime.timedelta(days=1)).strftime('%A %B %d')}. Write this in third-person talking about {p_name}."
+      currently_prompt += f"If there is any scheduling information, be as specific as possible (include date, time, and location if stated in the statement).\n\n"
+      currently_prompt += "Follow this format below:\nStatus: <new status>"
+    new_currently = ChatGPT_single_request(currently_prompt)
 
   persona.scratch.currently = new_currently
 
-  daily_req_prompt = persona.scratch.get_str_iss() + "\n"
-  daily_req_prompt += f"Today is {persona.scratch.curr_time.strftime('%A %B %d')}. Here is {persona.scratch.name}'s plan today in broad-strokes (with the time of the day. e.g., have a lunch at 12:00 pm, watch TV from 7 to 8 pm).\n\n"
-  daily_req_prompt += f"Follow this format (the list should have 4~6 items but no more):\n"
-  daily_req_prompt += f"1. wake up and complete the morning routine at <time>, 2. ..."
+  if prompt_locale.is_zh():
+    daily_req_prompt = prompt_locale.daily_req_prompt_zh(
+      persona.scratch.get_str_iss(),
+      persona.scratch.curr_time.strftime("%Y年%m月%d日"),
+      persona.scratch.name)
+  else:
+    daily_req_prompt = persona.scratch.get_str_iss() + "\n"
+    daily_req_prompt += f"Today is {persona.scratch.curr_time.strftime('%A %B %d')}. Here is {persona.scratch.name}'s plan today in broad-strokes (with the time of the day. e.g., have a lunch at 12:00 pm, watch TV from 7 to 8 pm).\n\n"
+    daily_req_prompt += f"Follow this format (the list should have 4~6 items but no more):\n"
+    daily_req_prompt += f"1. wake up and complete the morning routine at <time>, 2. ..."
 
-  new_daily_req = ChatGPT_single_request(daily_req_prompt)
+  with runtime_status.llm_call_context("daily_plan", persona.scratch.name, "npc"):
+    new_daily_req = ChatGPT_single_request(daily_req_prompt)
   new_daily_req = new_daily_req.replace('\n', ' ')
   print ("WE ARE HERE!!!", new_daily_req)
   persona.scratch.daily_plan_req = new_daily_req
 
 
-def _long_term_planning(persona, new_day): 
+def _apply_bootstrap_schedule(persona, data, maze=None, lookahead_min=180):
+  """
+  Applies the one-shot bootstrap JSON to scratch schedule fields.
+  Returns wake_up_hour for logging.
+  """
+  try:
+    from utils import day_start_hour
+  except ImportError:
+    day_start_hour = 8
+  wake_up_hour = day_start_hour if time_policy.night_skip_enabled else int(
+    data.get("wake_up_hour", 8))
+  wake_up_hour = max(day_start_hour, min(11, wake_up_hour))
+
+  daily_req = data.get("daily_req", [])
+  if not daily_req:
+    daily_req = ([f"wake up and complete the morning routine at "
+                  f"{wake_up_hour}:00 am"])
+  daily_req = [time_policy.sanitize_activity(str(i)) for i in daily_req]
+  persona.scratch.daily_req = daily_req
+
+  elapsed = (persona.scratch.curr_time.hour * 60
+             + persona.scratch.curr_time.minute)
+  target_min = min(1440, elapsed + lookahead_min)
+  target_hours = max(1, (target_min + 59) // 60)
+
+  hourly = [time_policy.sanitize_activity(str(h))
+            for h in data.get("hourly", []) if str(h).strip()]
+  need_hours = max(1, target_hours - day_start_hour)
+  while len(hourly) < need_hours:
+    hourly.append("free time")
+  hourly = hourly[:need_hours]
+  if not hourly:
+    hourly = ["completing morning routine"]
+
+  persona.scratch.f_daily_schedule = []
+  persona.scratch.f_daily_schedule_hourly_org = []
+  time_policy.prepend_night_schedule_blocks(
+    persona.scratch.f_daily_schedule_hourly_org,
+    persona.scratch.f_daily_schedule)
+  for act in hourly:
+    _append_hourly_activity(persona, act, 60)
+
+  _ensure_daytime_schedule_block(persona)
+  _cache_bootstrap_action(persona, maze, data)
+
+  return wake_up_hour
+
+
+def _bootstrap_fail_safe_data(persona):
+  try:
+    from utils import day_start_hour
+  except ImportError:
+    day_start_hour = 8
+  if prompt_locale.is_zh():
+    return {
+      "wake_up_hour": day_start_hour,
+      "daily_req": [
+        f"早上 {day_start_hour}:00 起床并完成晨间例行",
+        "下午工作",
+        "晚上放松",
+      ],
+      "hourly": [
+        "完成晨间例行",
+        "处理日常事务",
+        "短暂休息",
+      ],
+      "sector": "",
+      "arena": "",
+      "game_object": "",
+    }
+  return {
+    "wake_up_hour": day_start_hour,
+    "daily_req": [
+      f"wake up and complete the morning routine at {day_start_hour}:00 am",
+      "work through the afternoon",
+      "relax in the evening",
+    ],
+    "hourly": [
+      "completing morning routine",
+      "working on daily tasks",
+      "taking a break",
+    ],
+    "sector": "",
+    "arena": "",
+    "game_object": "",
+  }
+
+
+def _schedule_entry_at(persona, index):
+  sched = persona.scratch.f_daily_schedule
+  block = _schedule_block_minutes()
+  fallback = ("completing morning routine", block)
+  if not sched:
+    return fallback
+  if index >= len(sched):
+    index = len(sched) - 1
+  if index < 0:
+    index = 0
+  entry = sched[index]
+  if (not entry or not isinstance(entry, (list, tuple))
+      or len(entry) < 2):
+    return fallback
+  return entry[0], entry[1]
+
+
+def _ensure_daytime_schedule_block(persona):
+  """Guarantee at least one real activity block exists after night placeholders."""
+  try:
+    from utils import day_start_hour
+  except ImportError:
+    day_start_hour = 8
+  elapsed = (persona.scratch.curr_time.hour * 60
+             + persona.scratch.curr_time.minute)
+  covered = sum(d for _, d in persona.scratch.f_daily_schedule)
+  if covered <= elapsed:
+    act = "completing morning routine"
+    block = _schedule_block_minutes()
+    persona.scratch.f_daily_schedule_hourly_org.append([act, block])
+    persona.scratch.f_daily_schedule.append([act, block])
+
+
+def _cache_bootstrap_action(persona, maze, data):
+  persona._bootstrap_first_action = None
+  try:
+    from utils import fast_bootstrap_action
+    if not fast_bootstrap_action or maze is None:
+      return
+  except ImportError:
+    if maze is None:
+      return
+  try:
+    sector = str(data.get("sector", "") or "").strip()
+    arena = str(data.get("arena", "") or "").strip()
+    game_object = str(data.get("game_object", "") or "").strip()
+    if sector and arena:
+      sector, arena, game_object = action_fastpath.resolve_action_location(
+        persona, maze, sector, arena, game_object)
+    else:
+      sector, arena, game_object = action_fastpath.default_home_location(
+        persona, maze)
+    persona._bootstrap_first_action = {
+      "sector": sector,
+      "arena": arena,
+      "game_object": game_object,
+    }
+  except Exception as exc:
+    runtime_status.log_event(
+      "WARN",
+      f"{persona.scratch.get_str_firstname()} 地点回退默认住所：{exc}")
+    try:
+      sector, arena, game_object = action_fastpath.default_home_location(
+        persona, maze)
+      persona._bootstrap_first_action = {
+        "sector": sector,
+        "arena": arena,
+        "game_object": game_object,
+      }
+    except Exception:
+      persona._bootstrap_first_action = None
+
+
+def _use_bootstrap_action_cache(persona):
+  try:
+    from utils import fast_bootstrap_action
+    if not fast_bootstrap_action:
+      return None
+  except ImportError:
+    return None
+  cached = getattr(persona, "_bootstrap_first_action", None)
+  if not cached:
+    return None
+  return cached
+
+
+def _clear_bootstrap_action_cache(persona):
+  if hasattr(persona, "_bootstrap_first_action"):
+    persona._bootstrap_first_action = None
+
+
+def _should_skip_bootstrap_decomp():
+  try:
+    from utils import bootstrap_skip_task_decomp
+    return bootstrap_skip_task_decomp
+  except ImportError:
+    return False
+
+
+def _use_bootstrap_heuristics():
+  try:
+    from utils import bootstrap_use_action_heuristics
+    return bootstrap_use_action_heuristics
+  except ImportError:
+    return False
+
+
+def _record_daily_plan_thought(persona):
+  from persona.prompt_template.gpt_structure import get_embedding
+
+  thought = (
+    f"This is {persona.scratch.name}'s plan for "
+    f"{persona.scratch.curr_time.strftime('%A %B %d')}:")
+  for i in persona.scratch.daily_req:
+    thought += f" {i},"
+  thought = thought[:-1] + "."
+  created = persona.scratch.curr_time
+  expiration = persona.scratch.curr_time + datetime.timedelta(days=30)
+  s, p, o = (
+    persona.scratch.name,
+    "plan",
+    persona.scratch.curr_time.strftime("%A %B %d"),
+  )
+  keywords = set(["plan"])
+  thought_poignancy = 5
+  thought_embedding_pair = (thought, get_embedding(thought))
+  persona.a_mem.add_thought(
+    created, expiration, s, p, o,
+    thought, keywords, thought_poignancy,
+    thought_embedding_pair, None)
+
+
+def prebootstrap_personas_at_case_boot(rs):
+  """
+  Generate executable daily schedules during STL boot so NPC loops do not
+  repeat bootstrap LLM calls on first move.
+  """
+  import runtime_status
+  from persona.prompt_template.run_gpt_prompt import run_gpt_prompt_bootstrap_daily_plan
+
+  maze = getattr(rs, "maze", None)
+  if maze is None:
+    raise ValueError("prebootstrap requires rs.maze")
+
+  gt = rs.curr_time
+  runtime_status.log_event("INFO", "案件注入完成，正在为居民生成可执行日程…")
+
+  for name, persona in rs.personas.items():
+    if persona.scratch.curr_time is None:
+      persona.scratch.curr_time = gt
+
+    runtime_status.init_persona_started(name)
+    tier = getattr(persona.scratch, "cognitive_tier", "core")
+
+    if tier == "simplified":
+      persona.scratch.bootstrap_done = True
+      runtime_status.init_persona_done(name)
+      continue
+
+    try:
+      data = run_gpt_prompt_bootstrap_daily_plan(persona, maze=maze)[0]
+      wake = _apply_bootstrap_schedule(persona, data, maze=maze)
+      persona.scratch.bootstrap_done = True
+      _record_daily_plan_thought(persona)
+      runtime_status.log_event(
+        "INFO",
+        f"{persona.scratch.get_str_firstname()} 日程就绪"
+        f"（{wake} 点起床，开局预生成）")
+    except Exception as exc:
+      _apply_bootstrap_schedule(
+        persona, _bootstrap_fail_safe_data(persona), maze=maze)
+      persona.scratch.bootstrap_done = True
+      _record_daily_plan_thought(persona)
+      runtime_status.log_event(
+        "WARN",
+        f"{persona.scratch.get_str_firstname()} 日程 LLM 失败，使用本地回退：{exc}")
+    runtime_status.init_persona_done(name)
+
+  runtime_status.finish_init("剧本与居民日程已就绪，可以开始查案")
+
+
+def _long_term_planning(persona, new_day, maze=None): 
   """
   Formulates the persona's daily long-term plan if it is the start of a new 
   day. This basically has two components: first, we create the wake-up hour, 
@@ -468,54 +876,68 @@ def _long_term_planning(persona, new_day):
              "New day", or False (for neither). This is important because we
              create the personas' long term planning on the new day. 
   """
-  # We start by creating the wake up hour for the persona. 
-  wake_up_hour = generate_wake_up_hour(persona)
+  runtime_status.log_event(
+    "INFO", f"开始生成 {persona.scratch.get_str_firstname()} 的今日计划 ...")
 
-  # When it is a new day, we start by creating the daily_req of the persona.
-  # Note that the daily_req is a list of strings that describe the persona's
-  # day in broad strokes.
-  if new_day == "First day": 
-    # Bootstrapping the daily plan for the start of then generation:
-    # if this is the start of generation (so there is no previous day's 
-    # daily requirement, or if we are on a new day, we want to create a new
-    # set of daily requirements.
-    persona.scratch.daily_req = generate_first_daily_plan(persona, 
-                                                          wake_up_hour)
-  elif new_day == "New day":
-    revise_identity(persona)
+  if new_day == "First day" and getattr(persona.scratch, "bootstrap_done", False):
+    runtime_status.log_event(
+      "INFO",
+      f"{persona.scratch.get_str_firstname()} 使用开局预生成日程")
+    return
 
-    # - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - TODO
-    # We need to create a new daily_req here...
-    persona.scratch.daily_req = persona.scratch.daily_req
+  use_bootstrap = False
+  try:
+    from utils import bootstrap_daily_plan
+    use_bootstrap = bootstrap_daily_plan
+  except ImportError:
+    pass
 
-  # Based on the daily_req, we create an hourly schedule for the persona, 
-  # which is a list of todo items with a time duration (in minutes) that 
-  # add up to 24 hours.
-  persona.scratch.f_daily_schedule = generate_hourly_schedule(persona, 
-                                                              wake_up_hour)
-  persona.scratch.f_daily_schedule_hourly_org = (persona.scratch
-                                                   .f_daily_schedule[:])
+  if new_day == "First day" and use_bootstrap:
+    try:
+      data = run_gpt_prompt_bootstrap_daily_plan(persona, maze=maze)[0]
+      wake_up_hour = _apply_bootstrap_schedule(persona, data, maze=maze)
+    except Exception as exc:
+      runtime_status.log_event(
+        "WARN",
+        f"{persona.scratch.get_str_firstname()} LLM 计划失败，使用本地回退：{exc}")
+      wake_up_hour = _apply_bootstrap_schedule(
+        persona, _bootstrap_fail_safe_data(persona), maze=maze)
+    runtime_status.log_event(
+      "INFO",
+      f"{persona.scratch.get_str_firstname()} 计划就绪"
+      f"（一次性生成，{wake_up_hour} 点起床，"
+      f"已规划 {len(persona.scratch.f_daily_schedule_hourly_org)} 小时）")
+  else:
+    if time_policy.night_skip_enabled:
+      wake_up_hour = time_policy.day_start_hour
+    else:
+      wake_up_hour = generate_wake_up_hour(persona)
 
+    if new_day == "First day": 
+      persona.scratch.daily_req = generate_first_daily_plan(persona, 
+                                                            wake_up_hour)
+    elif new_day == "New day":
+      revise_identity(persona)
+      persona.scratch.daily_req = persona.scratch.daily_req
 
-  # Added March 4 -- adding plan to the memory.
-  thought = f"This is {persona.scratch.name}'s plan for {persona.scratch.curr_time.strftime('%A %B %d')}:"
-  for i in persona.scratch.daily_req: 
-    thought += f" {i},"
-  thought = thought[:-1] + "."
-  created = persona.scratch.curr_time
-  expiration = persona.scratch.curr_time + datetime.timedelta(days=30)
-  s, p, o = (persona.scratch.name, "plan", persona.scratch.curr_time.strftime('%A %B %d'))
-  keywords = set(["plan"])
-  thought_poignancy = 5
-  thought_embedding_pair = (thought, get_embedding(thought))
-  persona.a_mem.add_thought(created, expiration, s, p, o, 
-                            thought, keywords, thought_poignancy, 
-                            thought_embedding_pair, None)
+    persona.scratch.f_daily_schedule = []
+    persona.scratch.f_daily_schedule_hourly_org = []
+    if time_policy.night_skip_enabled:
+      time_policy.prepend_night_schedule_blocks(
+        persona.scratch.f_daily_schedule_hourly_org,
+        persona.scratch.f_daily_schedule)
+    elif wake_up_hour > 0: 
+      persona.scratch.f_daily_schedule = [["sleeping", wake_up_hour * 60]]
+      persona.scratch.f_daily_schedule_hourly_org = [["sleeping", 
+                                                      wake_up_hour * 60]]
+    ensure_hourly_schedule(persona)
 
-  # print("Sleeping for 20 seconds...")
-  # time.sleep(10)
-  # print("Done sleeping!")
+    runtime_status.log_event(
+      "INFO", 
+      f"{persona.scratch.get_str_firstname()} 的今日计划就绪"
+      f"（{wake_up_hour} 点起床，后续日程边玩边生成）")
 
+  _record_daily_plan_thought(persona)
 
 
 def _determine_action(persona, maze): 
@@ -544,6 +966,8 @@ def _determine_action(persona, maze):
     """
     if "sleep" not in act_desp and "bed" not in act_desp: 
       return True
+    if time_policy.night_skip_enabled:
+      return True
     elif "sleeping" in act_desp or "asleep" in act_desp or "in bed" in act_desp:
       return False
     elif "sleep" in act_desp or "bed" in act_desp: 
@@ -558,13 +982,16 @@ def _determine_action(persona, maze):
   # any given point. 
   curr_index = persona.scratch.get_f_daily_schedule_index()
   curr_index_60 = persona.scratch.get_f_daily_schedule_index(advance=60)
+  bootstrap_loc = _use_bootstrap_action_cache(persona)
+  skip_decomp = bootstrap_loc and _should_skip_bootstrap_decomp()
+  use_heuristics = bootstrap_loc and _use_bootstrap_heuristics()
 
   # * Decompose * 
   # During the first hour of the day, we need to decompose two hours 
   # sequence. We do that here. 
-  if curr_index == 0:
+  if not skip_decomp and curr_index == 0:
     # This portion is invoked if it is the first hour of the day. 
-    act_desp, act_dura = persona.scratch.f_daily_schedule[curr_index]
+    act_desp, act_dura = _schedule_entry_at(persona, curr_index)
     if act_dura >= 60: 
       # We decompose if the next action is longer than an hour, and fits the
       # criteria described in determine_decomp.
@@ -572,20 +999,20 @@ def _determine_action(persona, maze):
         persona.scratch.f_daily_schedule[curr_index:curr_index+1] = (
                             generate_task_decomp(persona, act_desp, act_dura))
     if curr_index_60 + 1 < len(persona.scratch.f_daily_schedule):
-      act_desp, act_dura = persona.scratch.f_daily_schedule[curr_index_60+1]
+      act_desp, act_dura = _schedule_entry_at(persona, curr_index_60 + 1)
       if act_dura >= 60: 
         if determine_decomp(act_desp, act_dura): 
           persona.scratch.f_daily_schedule[curr_index_60+1:curr_index_60+2] = (
                             generate_task_decomp(persona, act_desp, act_dura))
 
-  if curr_index_60 < len(persona.scratch.f_daily_schedule):
+  if not skip_decomp and curr_index_60 < len(persona.scratch.f_daily_schedule):
     # If it is not the first hour of the day, this is always invoked (it is
     # also invoked during the first hour of the day -- to double up so we can
     # decompose two hours in one go). Of course, we need to have something to
     # decompose as well, so we check for that too. 
     if persona.scratch.curr_time.hour < 23:
       # And we don't want to decompose after 11 pm. 
-      act_desp, act_dura = persona.scratch.f_daily_schedule[curr_index_60]
+      act_desp, act_dura = _schedule_entry_at(persona, curr_index_60)
       if act_dura >= 60: 
         if determine_decomp(act_desp, act_dura): 
           persona.scratch.f_daily_schedule[curr_index_60:curr_index_60+1] = (
@@ -603,39 +1030,69 @@ def _determine_action(persona, maze):
   print ("------")
 
   # 1440
-  x_emergency = 0
-  for i in persona.scratch.f_daily_schedule: 
-    x_emergency += i[1]
-  # print ("x_emergency", x_emergency)
+  # With the lazy hourly schedule, f_daily_schedule intentionally covers less
+  # than 24 hours until the day has been fully generated. Only pad the tail
+  # with sleeping once the hourly schedule itself is complete (otherwise the
+  # pad would collide with hours that are generated later).
+  hourly_covered = 0
+  for i in persona.scratch.f_daily_schedule_hourly_org: 
+    hourly_covered += i[1]
 
-  if 1440 - x_emergency > 0: 
-    print ("x_emergency__AAA", x_emergency)
-  persona.scratch.f_daily_schedule += [["sleeping", 1440 - x_emergency]]
+  if hourly_covered >= 1440: 
+    x_emergency = 0
+    for i in persona.scratch.f_daily_schedule: 
+      x_emergency += i[1]
+    # print ("x_emergency", x_emergency)
+
+    if 1440 - x_emergency > 0: 
+      print ("x_emergency__AAA", x_emergency)
+      tail_act = ("wrapping up the day"
+                  if time_policy.night_skip_enabled else "sleeping")
+      persona.scratch.f_daily_schedule += [[tail_act, 1440 - x_emergency]]
   
 
-
-
-  act_desp, act_dura = persona.scratch.f_daily_schedule[curr_index] 
+  act_desp, act_dura = _schedule_entry_at(persona, curr_index)
+  act_dura = _cap_action_duration(act_dura)
+  act_desp = time_policy.sanitize_activity(act_desp)
+  if (time_policy.night_skip_enabled
+      and act_desp == time_policy.NIGHT_SKIP_ACTIVITY):
+    act_desp = "completing morning routine"
 
 
 
   # Finding the target location of the action and creating action-related
   # variables.
   act_world = maze.access_tile(persona.scratch.curr_tile)["world"]
-  # act_sector = maze.access_tile(persona.scratch.curr_tile)["sector"]
-  act_sector = generate_action_sector(act_desp, persona, maze)
-  act_arena = generate_action_arena(act_desp, persona, maze, act_world, act_sector)
-  act_address = f"{act_world}:{act_sector}:{act_arena}"
-  act_game_object = generate_action_game_object(act_desp, act_address,
-                                                persona, maze)
-  new_address = f"{act_world}:{act_sector}:{act_arena}:{act_game_object}"
-  act_pron = generate_action_pronunciatio(act_desp, persona)
-  act_event = generate_action_event_triple(act_desp, persona)
-  # Persona's actions also influence the object states. We set those up here. 
-  act_obj_desp = generate_act_obj_desc(act_game_object, act_desp, persona)
-  act_obj_pron = generate_action_pronunciatio(act_obj_desp, persona)
-  act_obj_event = generate_act_obj_event_triple(act_game_object, 
-                                                act_obj_desp, persona)
+  if bootstrap_loc:
+    act_sector = bootstrap_loc["sector"]
+    act_arena = bootstrap_loc["arena"]
+    act_address = f"{act_world}:{act_sector}:{act_arena}"
+    act_game_object = bootstrap_loc["game_object"]
+    new_address = f"{act_world}:{act_sector}:{act_arena}:{act_game_object}"
+    _clear_bootstrap_action_cache(persona)
+  else:
+    act_sector = generate_action_sector(act_desp, persona, maze)
+    act_arena = generate_action_arena(act_desp, persona, maze, act_world, act_sector)
+    act_address = f"{act_world}:{act_sector}:{act_arena}"
+    act_game_object = generate_action_game_object(act_desp, act_address,
+                                                  persona, maze)
+    new_address = f"{act_world}:{act_sector}:{act_arena}:{act_game_object}"
+
+  if use_heuristics:
+    act_pron = action_fastpath.heuristic_pronunciatio(act_desp)
+    act_event = action_fastpath.heuristic_event_triple(act_desp, persona)
+    act_obj_desp = action_fastpath.heuristic_act_obj_desc(
+      act_game_object, act_desp, persona)
+    act_obj_pron = action_fastpath.heuristic_pronunciatio(act_obj_desp)
+    act_obj_event = action_fastpath.heuristic_act_obj_event_triple(
+      act_game_object, act_obj_desp, persona)
+  else:
+    act_pron = generate_action_pronunciatio(act_desp, persona)
+    act_event = generate_action_event_triple(act_desp, persona)
+    act_obj_desp = generate_act_obj_desc(act_game_object, act_desp, persona)
+    act_obj_pron = generate_action_pronunciatio(act_obj_desp, persona)
+    act_obj_event = generate_act_obj_event_triple(act_game_object, 
+                                                  act_obj_desp, persona)
 
   # Adding the action to persona's queue. 
   persona.scratch.add_new_action(new_address, 
@@ -650,6 +1107,122 @@ def _determine_action(persona, maze):
                                  act_obj_desp, 
                                  act_obj_pron, 
                                  act_obj_event)
+
+
+def _tile_manhattan(t1, t2):
+  if not t1 or not t2:
+    return 999
+  return abs(int(t1[0]) - int(t2[0])) + abs(int(t1[1]) - int(t2[1]))
+
+
+def _latest_event_for_subject(a_mem, subject):
+  for node in a_mem.seq_event:
+    if node.subject == subject:
+      return node
+  return None
+
+
+def _synthetic_persona_event(target_name, target, maze_event):
+  """Minimal event node for social react when a_mem has no prior sighting."""
+  s = maze_event[0]
+  p = maze_event[1] if len(maze_event) > 1 and maze_event[1] else "is"
+  o = maze_event[2] if len(maze_event) > 2 and maze_event[2] else None
+  if len(maze_event) > 3 and maze_event[3]:
+    desc = maze_event[3]
+  else:
+    act = target.scratch.act_description or "日常活动"
+    desc = f"{target_name} is {act}"
+  return types.SimpleNamespace(
+    subject=s, predicate=p, object=o, description=desc)
+
+
+def _nearby_talk_chance(tile_dist):
+  try:
+    from utils import social_adjacent_talk_chance, social_talk_max_tiles
+  except ImportError:
+    social_adjacent_talk_chance = 0.45
+    social_talk_max_tiles = 3
+  if tile_dist <= 0:
+    return min(0.75, social_adjacent_talk_chance + 0.15)
+  if tile_dist == 1:
+    return social_adjacent_talk_chance
+  if tile_dist == 2:
+    return max(0.2, social_adjacent_talk_chance - 0.1)
+  if tile_dist <= social_talk_max_tiles:
+    return max(0.12, social_adjacent_talk_chance - 0.25)
+  return 0.0
+
+
+def _supplement_nearby_social_retrieved(persona, maze, personas, retrieved):
+  """
+  Re-surface nearby residents for social reactions when perceive() skipped them
+  because their action unchanged (retention dedup). Without this, chat never
+  retriggers in live mode after the first sighting.
+  """
+  if retrieved is None:
+    retrieved = {}
+  try:
+    from utils import social_talk_max_tiles
+  except ImportError:
+    social_talk_max_tiles = 3
+
+  curr_tile = persona.scratch.curr_tile
+  if not curr_tile:
+    return retrieved
+
+  try:
+    curr_arena = maze.get_tile_path(curr_tile, "arena")
+  except Exception:
+    return retrieved
+
+  seen = set()
+  for rel in retrieved.values():
+    ce = rel.get("curr_event")
+    if ce and ce.subject:
+      seen.add(ce.subject)
+
+  for tile in maze.get_nearby_tiles(curr_tile, persona.scratch.vision_r):
+    try:
+      if maze.get_tile_path(tile, "arena") != curr_arena:
+        continue
+    except Exception:
+      continue
+    if _tile_manhattan(tile, curr_tile) > social_talk_max_tiles:
+      continue
+
+    tile_details = maze.access_tile(tile)
+    for event in list(tile_details.get("events") or []):
+      if len(event) < 3:
+        continue
+      s, p, o = event[0], event[1], event[2]
+      if not s or ":" in str(s) or s == persona.name:
+        continue
+      if s not in personas or s in seen:
+        continue
+
+      target = personas[s]
+      tile_dist = _tile_manhattan(tile, curr_tile)
+      if tile_dist > social_talk_max_tiles:
+        continue
+
+      curr_event = _latest_event_for_subject(persona.a_mem, s)
+      if not curr_event:
+        curr_event = _synthetic_persona_event(s, target, event)
+      desc_key = curr_event.description
+      if desc_key in retrieved:
+        seen.add(s)
+        continue
+
+      pred = p or getattr(curr_event, "predicate", None) or "is"
+      obj = o or getattr(curr_event, "object", None) or target.scratch.act_description
+      retrieved[desc_key] = {
+        "curr_event": curr_event,
+        "events": list(persona.a_mem.retrieve_relevant_events(s, pred, obj)),
+        "thoughts": list(persona.a_mem.retrieve_relevant_thoughts(s, pred, obj)),
+      }
+      seen.add(s)
+
+  return retrieved
 
 
 def _choose_retrieved(persona, retrieved): 
@@ -736,6 +1309,22 @@ def _should_react(persona, retrieved, personas):
     if (target_persona.name in init_persona.scratch.chatting_with_buffer): 
       if init_persona.scratch.chatting_with_buffer[target_persona.name] > 0: 
         return False
+
+    try:
+      from utils import social_talk_max_tiles, llm_configured
+    except ImportError:
+      social_talk_max_tiles = 3
+      llm_configured = lambda: True
+
+    t_dist = _tile_manhattan(
+      init_persona.scratch.curr_tile, target_persona.scratch.curr_tile)
+
+    chance = _nearby_talk_chance(t_dist)
+    if chance > 0 and random.random() < chance:
+      return True
+
+    if not llm_configured() and t_dist <= social_talk_max_tiles:
+      return True
 
     if generate_decide_to_talk(init_persona, target_persona, retrieved): 
 
@@ -864,6 +1453,9 @@ def _chat_react(maze, persona, focused_event, reaction_mode, personas):
   target_persona = personas[reaction_mode[9:].strip()]
   curr_personas = [init_persona, target_persona]
 
+  runtime_status.log_event(
+    "INFO", f"{init_persona.name} 与 {target_persona.name} 开始交谈")
+
   # Actually creating the conversation here. 
   convo, duration_min = generate_convo(maze, init_persona, target_persona)
   convo_summary = generate_convo_summary(init_persona, convo)
@@ -880,18 +1472,23 @@ def _chat_react(maze, persona, focused_event, reaction_mode, personas):
     chatting_end_time = curr_time + datetime.timedelta(minutes=inserted_act_dur)
 
   for role, p in [("init", init_persona), ("target", target_persona)]: 
+    try:
+      from utils import social_chat_cooldown_ticks
+      chat_cooldown = social_chat_cooldown_ticks
+    except ImportError:
+      chat_cooldown = 80
     if role == "init": 
       act_address = f"<persona> {target_persona.name}"
       act_event = (p.name, "chat with", target_persona.name)
       chatting_with = target_persona.name
       chatting_with_buffer = {}
-      chatting_with_buffer[target_persona.name] = 800
+      chatting_with_buffer[target_persona.name] = chat_cooldown
     elif role == "target": 
       act_address = f"<persona> {init_persona.name}"
       act_event = (p.name, "chat with", init_persona.name)
       chatting_with = init_persona.name
       chatting_with_buffer = {}
-      chatting_with_buffer[init_persona.name] = 800
+      chatting_with_buffer[init_persona.name] = chat_cooldown
 
     act_pronunciatio = "💬" 
     act_obj_description = None
@@ -952,7 +1549,11 @@ def plan(persona, maze, personas, new_day, retrieved):
   """ 
   # PART 1: Generate the hourly schedule. 
   if new_day: 
-    _long_term_planning(persona, new_day)
+    _long_term_planning(persona, new_day, maze=maze)
+
+  # Lazily extend today's hourly schedule so it always covers the current
+  # game time plus a lookahead window (cheap no-op when already covered).
+  ensure_hourly_schedule(persona)
 
   # PART 2: If the current action has expired, we want to create a new plan.
   if persona.scratch.act_check_finished(): 
@@ -960,6 +1561,9 @@ def plan(persona, maze, personas, new_day, retrieved):
 
   # PART 3: If you perceived an event that needs to be responded to (saw 
   # another persona), and retrieved relevant information. 
+  retrieved = _supplement_nearby_social_retrieved(
+    persona, maze, personas, retrieved)
+
   # Step 1: Retrieved may have multiple events represented in it. The first 
   #         job here is to determine which of the events we want to focus 
   #         on for the persona. 
@@ -977,21 +1581,29 @@ def plan(persona, maze, personas, new_day, retrieved):
   #         a) "chat with {target_persona.name}"
   #         b) "react"
   #         c) False
-  if focused_event: 
+  # Skip social reactions on the first bootstrap tick — parallel planning plus
+  # spouse chat LLM chains caused flaky init failures without an API key.
+  if focused_event and new_day != "First day":
     reaction_mode = _should_react(persona, focused_event, personas)
     if reaction_mode: 
-      # If we do want to chat, then we generate conversation 
       if reaction_mode[:9] == "chat with":
         _chat_react(maze, persona, focused_event, reaction_mode, personas)
       elif reaction_mode[:4] == "wait": 
         _wait_react(persona, reaction_mode)
-      # elif reaction_mode == "do other things": 
-      #   _chat_react(persona, focused_event, reaction_mode, personas)
+  elif focused_event and new_day == "First day":
+    try:
+      tgt = focused_event.get("curr_event")
+      if tgt and ":" not in getattr(tgt, "subject", ":"):
+        runtime_status.log_persona_event(
+          persona.name, "DEBUG",
+          f"首 tick 跳过社交（bootstrap），附近可见 {tgt.subject}")
+    except Exception:
+      pass
 
   # Step 3: Chat-related state clean up. 
-  # If the persona is not chatting with anyone, we clean up any of the 
-  # chat-related states here. 
-  if persona.scratch.act_event[1] != "chat with":
+  act_ev = persona.scratch.act_event
+  if (not act_ev or len(act_ev) < 2
+      or act_ev[1] != "chat with"):
     persona.scratch.chatting_with = None
     persona.scratch.chat = None
     persona.scratch.chatting_end_time = None

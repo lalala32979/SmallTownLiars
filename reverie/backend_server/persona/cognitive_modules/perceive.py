@@ -16,11 +16,15 @@ def generate_poig_score(persona, event_type, description):
   if "is idle" in description: 
     return 1
 
-  if event_type == "event": 
-    return run_gpt_prompt_event_poignancy(persona, description)[0]
-  elif event_type == "chat": 
-    return run_gpt_prompt_chat_poignancy(persona, 
-                           persona.scratch.act_description)[0]
+  try:
+    if event_type == "event": 
+      return run_gpt_prompt_event_poignancy(persona, description)[0]
+    elif event_type == "chat": 
+      return run_gpt_prompt_chat_poignancy(persona, 
+                             persona.scratch.act_description)[0]
+  except (TypeError, IndexError, KeyError):
+    return 4
+  return 4
 
 def perceive(persona, maze): 
   """
@@ -89,17 +93,26 @@ def perceive(persona, maze):
                          [persona.scratch.curr_tile[0], 
                           persona.scratch.curr_tile[1]])
         # Add any relevant events to our temp set/list with the distant info. 
-        for event in tile_details["events"]: 
+        # Snapshot the event set: other personas run their own concurrent loops
+        # and may mutate this tile's events while we iterate.
+        for event in list(tile_details["events"]): 
           if event not in percept_events_set: 
             percept_events_list += [[dist, event]]
             percept_events_set.add(event)
 
-  # We sort, and perceive only persona.scratch.att_bandwidth of the closest
-  # events. If the bandwidth is larger, then it means the persona can perceive
-  # more elements within a small area. 
+  # Prefer other residents over object tiles when bandwidth is limited.
   percept_events_list = sorted(percept_events_list, key=itemgetter(0))
+  persona_events = []
+  other_events = []
+  for dist, event in percept_events_list:
+    s = event[0] if event else ""
+    if s and ":" not in str(s):
+      persona_events.append((dist, event))
+    else:
+      other_events.append((dist, event))
+  ordered = persona_events + other_events
   perceived_events = []
-  for dist, event in percept_events_list[:persona.scratch.att_bandwidth]: 
+  for dist, event in ordered[:persona.scratch.att_bandwidth]:
     perceived_events += [event]
 
   # Storing events. 

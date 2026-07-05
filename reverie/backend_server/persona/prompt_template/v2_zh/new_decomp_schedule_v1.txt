@@ -1,0 +1,22 @@
+new_decomp_schedule_v1.txt
+
+Variables:
+!<INPUT 0>! -- persona name
+!<INPUT 1>! -- start hour
+!<INPUT 2>! -- end hour
+!<INPUT 3>! -- original plan
+!<INPUT 4>! -- persona name
+!<INPUT 5>! -- new event
+!<INPUT 6>! -- new event duration
+!<INPUT 7>! -- persona name
+!<INPUT 8>! -- start hour
+!<INPUT 9>! -- end hour
+!<INPUT 10>! -- end hour
+!<INPUT 11>! -- new schedule init
+
+<commentblockmarker>###</commentblockmarker>
+以下是 !<INPUT 0>! 原计划在 !<INPUT 1>! 至 !<INPUT 2>! 的安排：
+!<INPUT 3>!
+
+但 !<INPUT 4>! 意外 !<INPUT 5>!，持续了 !<INPUT 6>! 分钟。请据此修订 !<INPUT 7>! 从 !<INPUT 8>! 到 !<INPUT 9>! 的日程（必须在 !<INPUT 10>! 前结束）。用中文输出修订后的日程：
+!<INPUT 11>!

@@ -8,43 +8,110 @@ import json
 import hashlib
 import math
 import random
-import openai
 import time 
 
 from utils import *
+import utils
+import runtime_status
+from persona.prompt_template import prompt_locale
+from game.llm_provider import get_provider
+from game.llm_model_ids import normalize_model_id
 
-openai.api_key = openai_api_key
-if "openai_api_base" in globals():
-  openai.api_base = openai_api_base
+
+def _active_chat_model():
+  utils.reload_llm_runtime_config()
+  return normalize_model_id(utils.llm_provider_name, utils.chat_model)
+
+
+def _active_gpt4_model():
+  utils.reload_llm_runtime_config()
+  return normalize_model_id(utils.llm_provider_name, utils.gpt4_model)
+
+def _effective_max_tokens(max_tokens, model):
+  if max_tokens is None:
+    return None
+  try:
+    from utils import llm_min_max_tokens, llm_reasoning_model_substrings
+  except ImportError:
+    llm_min_max_tokens = 128
+    llm_reasoning_model_substrings = ("reasoner", "o1", "o3")
+  model_l = (model or "").lower()
+  if any(tag in model_l for tag in llm_reasoning_model_substrings):
+    return max(max_tokens, 4096)
+  return max(max_tokens, llm_min_max_tokens)
+
 
 def _chat_completion(prompt, model, temperature=None, max_tokens=None,
                      top_p=None, frequency_penalty=None,
                      presence_penalty=None, stop=None):
-  request = {
-    "model": model,
-    "messages": [{"role": "user", "content": prompt}]
-  }
-  optional_params = {
-    "temperature": temperature,
-    "max_tokens": max_tokens,
-    "top_p": top_p,
-    "frequency_penalty": frequency_penalty,
-    "presence_penalty": presence_penalty,
-    "stop": stop
-  }
-  for key, value in optional_params.items():
-    if value is not None:
-      request[key] = value
+  max_tokens = _effective_max_tokens(max_tokens, model)
 
-  completion = openai.ChatCompletion.create(**request)
-  return completion["choices"][0]["message"]["content"]
+  utils.reload_llm_runtime_config()
+  if not utils.llm_configured():
+    return ""
+
+  model = normalize_model_id(utils.llm_provider_name, model)
+
+  call_start = time.time()
+  ctx = runtime_status.peek_llm_call_context()
+  caller = ctx.get("call_type", "gpt_structure")
+  try:
+    messages = []
+    sys_content = prompt_locale.system_message()
+    if sys_content:
+      messages.append({"role": "system", "content": sys_content})
+    messages.append(
+      {"role": "user", "content": prompt_locale.wrap_user_prompt(prompt)})
+
+    provider = get_provider()
+    content = provider.chat_completion(
+      messages,
+      model,
+      temperature=temperature,
+      max_tokens=max_tokens,
+      top_p=top_p,
+      frequency_penalty=frequency_penalty,
+      presence_penalty=presence_penalty,
+      stop=stop,
+      caller=caller,
+    )
+  except Exception as exc:
+    runtime_status.record_llm_call(
+      model, 0, 0, time.time() - call_start,
+      ok=False, note=type(exc).__name__, prompt=prompt, response=str(exc),
+      call_type=ctx.get("call_type", ""),
+      owner=ctx.get("owner", ""),
+      category=ctx.get("category", ""))
+    runtime_status.log_event("ERROR", f"大模型请求失败：{exc}")
+    raise
+
+  from game import llm_meter
+  delta = llm_meter.meter_delta()
+  runtime_status.record_llm_call(
+    model,
+    delta.get("prompt_tokens", 0),
+    delta.get("completion_tokens", 0),
+    time.time() - call_start,
+    prompt=prompt,
+    response=content,
+    call_type=ctx.get("call_type", ""),
+    owner=ctx.get("owner", ""),
+    category=ctx.get("category", ""),
+  )
+  return content
 
 def temp_sleep(seconds=0.1):
-  time.sleep(seconds)
+  try:
+    from utils import llm_request_delay_sec
+    seconds = llm_request_delay_sec
+  except ImportError:
+    pass
+  if seconds > 0:
+    time.sleep(seconds)
 
-def ChatGPT_single_request(prompt): 
+def ChatGPT_single_request(prompt, max_tokens=None): 
   temp_sleep()
-  return _chat_completion(prompt, chat_model)
+  return _chat_completion(prompt, _active_chat_model(), max_tokens=max_tokens)
 
 
 # ============================================================================
@@ -66,14 +133,14 @@ def GPT4_request(prompt):
   temp_sleep()
 
   try: 
-    return _chat_completion(prompt, gpt4_model)
+    return _chat_completion(prompt, _active_gpt4_model())
   
   except: 
     print ("ChatGPT ERROR")
     return "ChatGPT ERROR"
 
 
-def ChatGPT_request(prompt): 
+def ChatGPT_request(prompt, max_tokens=None): 
   """
   Given a prompt and a dictionary of GPT parameters, make a request to OpenAI
   server and returns the response. 
@@ -87,7 +154,7 @@ def ChatGPT_request(prompt):
   """
   # temp_sleep()
   try: 
-    return _chat_completion(prompt, chat_model)
+    return _chat_completion(prompt, _active_chat_model(), max_tokens=max_tokens)
   
   except: 
     print ("ChatGPT ERROR")
@@ -103,8 +170,14 @@ def GPT4_safe_generate_response(prompt,
                                    func_clean_up=None,
                                    verbose=False): 
   prompt = 'GPT-3 Prompt:\n"""\n' + prompt + '\n"""\n'
-  prompt += f"Output the response to the prompt above in json. {special_instruction}\n"
-  prompt += "Example output json:\n"
+  prompt += (
+    f"{prompt_locale.json_special_instruction(special_instruction)}\n"
+    if prompt_locale.is_zh()
+    else f"Output the response to the prompt above in json. {special_instruction}\n")
+  prompt += (
+    f"{prompt_locale.JSON_EXAMPLE_ZH}\n"
+    if prompt_locale.is_zh()
+    else "Example output json:\n")
   prompt += '{"output": "' + str(example_output) + '"}'
 
   if verbose: 
@@ -140,11 +213,18 @@ def ChatGPT_safe_generate_response(prompt,
                                    fail_safe_response="error",
                                    func_validate=None,
                                    func_clean_up=None,
-                                   verbose=False): 
+                                   verbose=False,
+                                   max_tokens=None): 
   # prompt = 'GPT-3 Prompt:\n"""\n' + prompt + '\n"""\n'
   prompt = '"""\n' + prompt + '\n"""\n'
-  prompt += f"Output the response to the prompt above in json. {special_instruction}\n"
-  prompt += "Example output json:\n"
+  prompt += (
+    f"{prompt_locale.json_special_instruction(special_instruction)}\n"
+    if prompt_locale.is_zh()
+    else f"Output the response to the prompt above in json. {special_instruction}\n")
+  prompt += (
+    f"{prompt_locale.JSON_EXAMPLE_ZH}\n"
+    if prompt_locale.is_zh()
+    else "Example output json:\n")
   prompt += '{"output": "' + str(example_output) + '"}'
 
   if verbose: 
@@ -154,7 +234,7 @@ def ChatGPT_safe_generate_response(prompt,
   for i in range(repeat): 
 
     try: 
-      curr_gpt_response = ChatGPT_request(prompt).strip()
+      curr_gpt_response = ChatGPT_request(prompt, max_tokens=max_tokens).strip()
       end_index = curr_gpt_response.rfind('}') + 1
       curr_gpt_response = curr_gpt_response[:end_index]
       curr_gpt_response = json.loads(curr_gpt_response)["output"]
@@ -223,7 +303,7 @@ def GPT_request(prompt, gpt_parameter):
   try: 
     return _chat_completion(
              prompt,
-             chat_model,
+             _active_chat_model(),
              temperature=gpt_parameter.get("temperature"),
              max_tokens=gpt_parameter.get("max_tokens"),
              top_p=gpt_parameter.get("top_p"),
@@ -253,7 +333,11 @@ def generate_prompt(curr_input, prompt_lib_file):
     curr_input = [curr_input]
   curr_input = [str(i) for i in curr_input]
 
-  f = open(prompt_lib_file, "r")
+  resolved = prompt_locale.resolve_prompt_path(prompt_lib_file)
+  try:
+    f = open(resolved, "r", encoding="utf-8")
+  except OSError:
+    f = open(prompt_lib_file, "r", encoding="utf-8")
   prompt = f.read()
   f.close()
   for count, i in enumerate(curr_input):   
@@ -284,6 +368,34 @@ def safe_generate_response(prompt,
   return fail_safe_response
 
 
+def chat_json(prompt, model=None, special_instruction="",
+              example_output=None, repeat=3, caller="stl_chat_json",
+              max_tokens=1024):
+  """
+  STL helper: request JSON object from LLM; returns parsed dict or {}.
+  """
+  model = model or _active_chat_model()
+  wrapped = '"""\n' + prompt + '\n"""\n'
+  if prompt_locale.is_zh():
+    wrapped += prompt_locale.json_special_instruction(special_instruction) + "\n"
+  else:
+    wrapped += f"Output json. {special_instruction}\n"
+  if example_output is not None:
+    wrapped += "Example: " + json.dumps(example_output, ensure_ascii=False)
+
+  for _ in range(repeat):
+    try:
+      with runtime_status.llm_call_context(caller, "STL", "world"):
+        raw = _chat_completion(wrapped, model, max_tokens=max_tokens)
+      start = raw.find("{")
+      end = raw.rfind("}") + 1
+      if start >= 0 and end > start:
+        return json.loads(raw[start:end])
+    except Exception:
+      pass
+  return {}
+
+
 def _local_hash_embedding(text, dimensions=1536):
   vector = [0.0] * dimensions
   tokens = text.lower().split()
@@ -309,8 +421,8 @@ def get_embedding(text, model=None):
   model = model or embedding_model
   if embedding_provider == "local_hash":
     return _local_hash_embedding(text)
-  return openai.Embedding.create(
-          input=[text], model=model)['data'][0]['embedding']
+  from game.llm_provider import create_embedding
+  return create_embedding(text, model)
 
 
 if __name__ == '__main__':

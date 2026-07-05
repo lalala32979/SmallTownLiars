@@ -1,0 +1,15 @@
+poignancy_thought_v1.txt
+
+!<INPUT 1>!: agent name
+!<INPUT 1>!: iss
+!<INPUT 2>!: name
+!<INPUT 3>!: event description
+
+<commentblockmarker>###</commentblockmarker>
+以下是 !<INPUT 0>! 的简介：
+!<INPUT 1>!
+
+在 1–10 分之间，该想法对 !<INPUT 2>! 的重要程度：
+
+想法：!<INPUT 3>!
+评分（只返回 1–10 的整数）：

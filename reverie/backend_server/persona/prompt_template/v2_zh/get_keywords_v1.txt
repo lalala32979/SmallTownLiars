@@ -1,0 +1,15 @@
+get_keywords_v1.txt
+
+Variables:
+!<INPUT 0>! -- description
+
+<commentblockmarker>###</commentblockmarker>
+给定一段事件或对话描述，输出 CSV 格式关键词（事实性 + 情感性，中文）。
+
+格式：
+事件或对话描述：[已给出]
+事实性关键词：[填写]
+情感性关键词：[填写]
+===
+事件或对话描述：!<INPUT 0>!
+事实性关键词：

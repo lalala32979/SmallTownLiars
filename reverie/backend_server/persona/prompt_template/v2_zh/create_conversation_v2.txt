@@ -1,0 +1,42 @@
+create_conversation_v2.txt
+
+Variables:
+!<INPUT 0>! -- init_persona iss
+!<INPUT 1>! -- target_persona iss
+!<INPUT 2>! -- init_persona_name
+!<INPUT 3>! -- target_persona_name
+!<INPUT 4>! -- init_persona's thoughts
+!<INPUT 5>! -- target_persona_name
+!<INPUT 6>! -- init_persona_name
+!<INPUT 7>! -- target_persona's thoughts
+!<INPUT 8>! -- current time
+!<INPUT 9>! -- init_persona curr action description
+!<INPUT 10>! -- target_persona curr action description
+!<INPUT 11>! -- previous convo
+!<INPUT 12>! -- init_persona_name
+!<INPUT 13>! -- target_persona_name
+!<INPUT 14>! -- curr_location name
+!<INPUT 15>! -- init_persona_name
+
+<commentblockmarker>###</commentblockmarker>
+两位角色：
+
+角色 1.
+!<INPUT 0>!
+
+角色 2.
+!<INPUT 1>!
+---
+背景：
+!<INPUT 2>! 对 !<INPUT 3>! 的看法：
+!<INPUT 4>!
+!<INPUT 5>! 对 !<INPUT 6>! 的看法：
+!<INPUT 7>!
+现在是 !<INPUT 8>!
+-- !<INPUT 9>!
+-- !<INPUT 10>!
+!<INPUT 11>!
+
+!<INPUT 12>! 与 !<INPUT 13>! 在 !<INPUT 14>!。此刻他们会聊什么？请用中文写对话，由 !<INPUT 15>! 先开口：
+
+!<INPUT 15>!: "

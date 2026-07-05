@@ -1,0 +1,126 @@
+{
+  "locations": [
+    {
+      "id": "The Rose and Crown Pub",
+      "label": "玫瑰与皇冠酒吧",
+      "search_button_short": "搜酒吧",
+      "preferred_witnesses": ["Arthur Burton", "Isabella Rodriguez", "Giorgio Rossi"]
+    },
+    {
+      "id": "Hobbs Cafe",
+      "label": "霍布斯咖啡馆",
+      "search_button_short": "搜咖啡馆",
+      "preferred_witnesses": ["Isabella Rodriguez", "Maria Lopez", "Tom Moreno"]
+    },
+    {
+      "id": "The Willows Market and Pharmacy",
+      "label": "柳树市场与药房",
+      "search_button_short": "搜药房",
+      "preferred_witnesses": ["John Lin", "Jane Moreno", "Tom Moreno"]
+    },
+    {
+      "id": "Dorm for Oak Hill College",
+      "label": "Oak Hill 学院宿舍",
+      "search_button_short": "搜宿舍",
+      "preferred_witnesses": ["Klaus Mueller", "Wolfgang Schulz", "Ayesha Khan"]
+    },
+    {
+      "id": "Johnson Park",
+      "label": "约翰逊公园",
+      "search_button_short": "搜公园",
+      "preferred_witnesses": ["Sam Moore", "Jennifer Moore", "Giorgio Rossi"]
+    }
+  ],
+  "location_tiles": {
+    "The Rose and Crown Pub": [62, 74],
+    "Hobbs Cafe": [58, 39],
+    "The Willows Market and Pharmacy": [45, 52],
+    "Dorm for Oak Hill College": [120, 45],
+    "Johnson Park": [35, 80]
+  },
+  "motives": [
+    {"key": "blackmail", "text": "债务/勒索灭口", "victim_archetypes": ["债主", "掌握秘密者"]},
+    {"key": "revenge", "text": "复仇", "victim_archetypes": ["旧怨对象", "背叛者"]},
+    {"key": "jealousy", "text": "情感嫉妒", "victim_archetypes": ["情敌", "第三者"]},
+    {"key": "cover_up", "text": "掩盖其他罪行", "victim_archetypes": ["目击者", "知情者"]},
+    {"key": "accident", "text": "意外事故", "victim_archetypes": ["意外目击者"]}
+  ],
+  "methods": [
+    {
+      "key": "poison",
+      "text": "毒药",
+      "weapons": ["药瓶", "下毒的饮料", "混入食物的药粉"],
+      "death_descriptions": ["中毒身亡", "毒发倒地", "饮后昏迷致死"]
+    },
+    {
+      "key": "stab",
+      "text": "刀刺",
+      "weapons": ["厨房刀", "折叠刀", "利器"],
+      "death_descriptions": ["被刺身亡", "刀伤致死", "胸前致命一刀"]
+    },
+    {
+      "key": "strangle",
+      "text": "扼杀",
+      "weapons": ["绳索", "围巾", "双手"],
+      "death_descriptions": ["窒息身亡", "勒毙", "颈部勒痕致死"]
+    },
+    {
+      "key": "blunt",
+      "text": "钝器",
+      "weapons": ["酒瓶", "铁锤", "重物"],
+      "death_descriptions": ["钝击致死", "头部重创身亡", "被重物击倒"]
+    },
+    {
+      "key": "fall",
+      "text": "推坠",
+      "weapons": ["楼梯", "阳台", "高处"],
+      "death_descriptions": ["坠楼身亡", "失足坠落致死", "被推下高处"]
+    }
+  ],
+  "murder_times": [
+    "Day-1, 22:15",
+    "Day-1, 23:00",
+    "Day-1, 21:30",
+    "Day-2, 00:15"
+  ],
+  "motive_options": [
+    {"key": "blackmail", "text": "债务/勒索灭口"},
+    {"key": "revenge", "text": "复仇"},
+    {"key": "jealousy", "text": "情感嫉妒"},
+    {"key": "cover_up", "text": "掩盖其他罪行"},
+    {"key": "accident", "text": "意外事故"}
+  ],
+  "method_options": [
+    {"key": "poison", "text": "毒药"},
+    {"key": "stab", "text": "刀刺"},
+    {"key": "strangle", "text": "扼杀"},
+    {"key": "blunt", "text": "钝器"},
+    {"key": "fall", "text": "推坠"}
+  ],
+  "victim_weight_tags": {
+    "Maria Lopez": ["学生", "网红"],
+    "Klaus Mueller": ["学生", "研究者"],
+    "Wolfgang Schulz": ["学生", "运动员"],
+    "Isabella Rodriguez": ["店主", "咖啡师"],
+    "Arthur Burton": ["酒吧老板"],
+    "John Lin": ["药剂师"],
+    "Tom Moreno": ["店主"],
+    "Giorgio Rossi": ["艺术家"],
+    "Sam Moore": ["镇长"],
+    "Jennifer Moore": ["画家"],
+    "Ayesha Khan": ["学生", "作家"],
+    "Carlos Gomez": ["诗人"],
+    "Mei Lin": ["教授"],
+    "Jane Moreno": ["家庭主妇"],
+    "Francisco Lopez": ["喜剧演员"],
+    "Hailey Johnson": ["艺术家"],
+    "Rajiv Patel": ["画家"],
+    "Latoya Williams": ["摄影师"],
+    "Abigail Chen": ["工程师"],
+    "Adam Smith": ["哲学家"],
+    "Yuriko Yamamoto": ["税务师"],
+    "Ryan Park": ["工程师"],
+    "Tamara Taylor": ["作家"],
+    "Eddy Lin": ["学生", "音乐人"]
+  }
+}

@@ -1,0 +1,19 @@
+decide_to_talk_v2.txt
+
+<commentblockmarker>###</commentblockmarker>
+任务：根据上下文，判断主体是否会主动与另一人搭话。
+格式：
+Context: []
+Question: []
+Reasoning: []
+Answer in "yes" or "no": []
+---
+Context: !<INPUT 0>!
+现在是 !<INPUT 1>!。!<INPUT 2>! 与 !<INPUT 3>! 上次在 !<INPUT 4>! 聊过，话题是 !<INPUT 5>!。
+!<INPUT 6>!
+!<INPUT 7>!
+
+Question: !<INPUT 8>! 会主动与 !<INPUT 9>! 搭话吗？
+
+Reasoning: 请逐步思考。
+Answer in "yes" or "no": 

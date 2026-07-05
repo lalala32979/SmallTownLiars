@@ -1,0 +1,12 @@
+wake_up_hour_v1.txt
+
+Variables:
+!<INPUT 0>! -- Identity Stable Set
+!<INPUT 1>! -- Lifestyle
+!<INPUT 2>! -- Persona first names
+
+<commentblockmarker>###</commentblockmarker>
+!<INPUT 0>!
+
+总体来看，!<INPUT 1>!
+!<INPUT 2>! 的起床时间是（仅回复整点小时数字，如 8）：

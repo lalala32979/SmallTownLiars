@@ -1,0 +1,11 @@
+whisper_inner_thought_v1.txt
+
+Variables:
+!<INPUT 0>! -- init persona name
+!<INPUT 1>! -- whisper
+
+<commentblockmarker>###</commentblockmarker>
+将以下内心想法转为关于 !<INPUT 0>! 的第三人称中文陈述。
+
+想法："!<INPUT 1>!"
+陈述："

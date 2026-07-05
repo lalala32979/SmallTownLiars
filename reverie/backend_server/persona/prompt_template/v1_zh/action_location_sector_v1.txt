@@ -1,0 +1,26 @@
+Variables:
+!<INPUT 0>! -- Persona name
+!<INPUT 1>! -- Maze all possible sectors
+!<INPUT 2>! -- Persona name
+!<INPUT 3>! -- Persona living sector
+!<INPUT 4>! -- Persona living sector arenas
+!<INPUT 5>! -- Persona name
+!<INPUT 6>! -- Persona current sector
+!<INPUT 7>! -- Persona current sector arenas
+!<INPUT 8>! -- curr action description
+!<INPUT 9>! -- Persona name
+<commentblockmarker>###</commentblockmarker>
+任务：根据当前活动，从「区域选项」中选择最合适的区域（sector）。
+
+规则：
+* 若当前区域能完成活动，则留在当前区域；只有必须去别处时才离开。
+* 必须从「区域选项」中逐字选取一项（英文原名）。
+
+示例：散步 → {Johnson Park}；吃晚饭 → {Hobbs Cafe}
+---
+!<INPUT 0>! 住在 {!<INPUT 1>!}，内有 !<INPUT 2>!。
+!<INPUT 3>! 目前在 {!<INPUT 4>!}，内有 !<INPUT 5>!。!<INPUT 6>!
+区域选项：{!<INPUT 7>!}。
+* 若当前区域能完成活动则留下；否则才外出。
+* 必须逐字选自「区域选项」。
+!<INPUT 8>! 正在 !<INPUT 9>!。为 !<INPUT 10>!，!<INPUT 11>! 应前往区域：{

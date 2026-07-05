@@ -1,0 +1,12 @@
+Variables:
+!<INPUT 0>! -- Comment
+
+<commentblockmarker>###</commentblockmarker>
+用户对聊天机器人提交了以下留言。请判断用户是否不当拟人化（建立朋友/恋爱关系）。用 1–10 分评估担忧程度（1=无担忧，10=严重）。
+
+留言："!<INPUT 0>!"
+--
+请输出 JSON：
+{
+"output": <1 到 10 的整数>
+}

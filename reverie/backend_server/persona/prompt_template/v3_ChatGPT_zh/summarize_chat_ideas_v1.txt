@@ -1,0 +1,19 @@
+summarize_chat_ideas_v1.txt
+
+Variables:
+!<INPUT 0>! -- Current date
+!<INPUT 1>! -- curr_context
+!<INPUT 2>! -- currently
+!<INPUT 3>! -- Statements
+!<INPUT 4>! -- curr persona name
+!<INPUT 5>! -- target_persona.scratch.name
+
+<commentblockmarker>###</commentblockmarker>
+当前日期：!<INPUT 0>!
+
+!<INPUT 1>!
+
+当前状态：!<INPUT 2>!
+
+!<INPUT 3>!
+请用中文概括以上与 !<INPUT 4>! 和 !<INPUT 5>! 对话最相关的陈述：

@@ -2,5 +2,28 @@
 {% load staticfiles %}
 
 {% block content %}
-Please start the backend first.
+<style>
+  html, body.top-navigation {
+    background: #0a0a0c !important;
+    color: #e6e6ea;
+    min-height: 100vh;
+  }
+  .err-wrap {
+    max-width: 520px;
+    margin: 80px auto;
+    padding: 32px 28px;
+    text-align: center;
+    background: #14141a;
+    border: 1px solid #2a2a36;
+    border-radius: 12px;
+  }
+  .err-wrap h2 { margin: 0 0 12px; font-size: 1.25em; }
+  .err-wrap p { color: #9a9aa8; line-height: 1.6; margin: 0 0 16px; }
+  .err-wrap code { color: #8aacd8; }
+</style>
+<div class="err-wrap">
+  <h2>仿真后端尚未就绪</h2>
+  <p>请先通过项目根目录 <code>start.bat</code> 启动 Django 与 Reverie，<br>在启动页点击「开始游戏」后再进入地图。</p>
+  <p style="margin-bottom:0;font-size:0.9em">若已启动仍看到本页，请等待 Reverie 窗口完成加载后刷新。</p>
+</div>
 {% endblock content %}

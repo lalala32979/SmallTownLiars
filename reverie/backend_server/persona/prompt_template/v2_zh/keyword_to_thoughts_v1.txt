@@ -1,0 +1,12 @@
+keyword_to_thoughts_v1.txt
+
+Variables:
+!<INPUT 0>! -- current keyword
+!<INPUT 1>! -- events/thoughts list
+!<INPUT 2>! -- persona name
+
+<commentblockmarker>###</commentblockmarker>
+以下是与「!<INPUT 0>!」相关的事件/想法：
+!<INPUT 1>!
+
+请用一句中文、第三人称，概括 !<INPUT 2>! 对这些事件/想法的看法：

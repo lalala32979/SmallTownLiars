@@ -1,0 +1,6 @@
+Two NPCs on the same tile are conspiring.
+NPC A ({npc_a}): role {role_a}, secret {secret_a}
+NPC B ({npc_b}): role {role_b}, secret {secret_b}
+
+Generate a brief whispered exchange (2 lines each) to align stories.
+JSON: {{"lines": [["Name","text"], ...], "event_summary": "..."}}

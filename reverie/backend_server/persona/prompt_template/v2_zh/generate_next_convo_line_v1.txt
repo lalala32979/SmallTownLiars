@@ -1,0 +1,25 @@
+generate_next_convo_line_v1.txt
+
+Variables:
+!<INPUT 0>! -- agent name
+!<INPUT 1>! -- agent iss
+!<INPUT 2>! -- agent name
+!<INPUT 3>! -- interlocutor name and description
+!<INPUT 4>! -- prev convo
+!<INPUT 5>! -- retrieve summary
+!<INPUT 6>! -- agent name
+
+<commentblockmarker>###</commentblockmarker>
+关于 !<INPUT 0>! 的基本信息：
+!<INPUT 1>!
+
+===
+以下是 !<INPUT 2>! 与 !<INPUT 3>! 的对话（中文）：
+
+!<INPUT 4>!
+
+（注意 — !<INPUT 5>! 仅知道：!<INPUT 6>!）
+
+请用中文写下 !<INPUT 7>! 的下一句：
+
+!<INPUT 7>!: "

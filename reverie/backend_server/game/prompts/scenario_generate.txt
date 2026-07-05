@@ -1,0 +1,4 @@
+Generate a murder mystery case JSON for Smallville with fields:
+case_id, title, victim, murderer, murderer_motive, murder_time, murder_location,
+murder_method, accomplices, witnesses, npc_secrets (per NPC with role, will_lie_about,
+injected_thoughts), evidence list, timeline.

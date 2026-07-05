@@ -1,0 +1,15 @@
+convo_to_thoughts_v1.txt
+
+Variables:
+!<INPUT 0>! -- init persona name
+!<INPUT 1>! -- target persona name
+!<INPUT 2>! -- convo string
+!<INPUT 3>! -- init persona name
+!<INPUT 4>! -- target persona name or "the conversation"
+
+<commentblockmarker>###</commentblockmarker>
+以下是 !<INPUT 0>! 与 !<INPUT 1>! 的对话：
+
+!<INPUT 2>!
+
+请用一句中文、第三人称，概括 !<INPUT 3>! 对 !<INPUT 4>! 的想法：

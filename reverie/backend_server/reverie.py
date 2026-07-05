@@ -27,13 +27,31 @@ import math
 import os
 import shutil
 import traceback
+import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from selenium import webdriver
 
 from global_methods import *
 from utils import *
 from maze import *
+
+def _register_llm_prompt_tags():
+  try:
+    from persona.prompt_template import run_gpt_prompt as rgp
+    from persona.prompt_template.llm_prompt_tags import tag_run_gpt_prompt_module
+    tag_run_gpt_prompt_module(rgp)
+  except Exception:
+    pass
+
+
+_register_llm_prompt_tags()
+
 from persona.persona import *
+import runtime_status
+import time_policy
+import tick_schedule
+import persona_trace
 
 ##############################################################################
 #                                  REVERIE                                   #
@@ -86,8 +104,10 @@ class ReverieServer:
     # <sec_per_step> denotes the number of seconds in game time that each 
     # step moves foward. 
     self.sec_per_step = reverie_meta['sec_per_step']
+    if realtime_mode:
+      self.sec_per_step = game_sec_per_step
     
-    # <maze> is the main Maze instance. Note that we pass in the maze_name
+    # <maze> is the main Maze instance.
     # (e.g., "double_studio") to instantiate Maze. 
     # e.g., Maze("double_studio")
     self.maze = Maze(reverie_meta['maze_name'])
@@ -142,6 +162,36 @@ class ReverieServer:
     # <server_sleep> denotes the amount of time that our while loop rests each
     # cycle; this is to not kill our machine. 
     self.server_sleep = 0.1
+    self._next_real_wait = real_seconds_per_step
+
+    # --- Per-NPC independent realtime runtime ---------------------------------
+    # Each persona runs its own cognitive loop; there is no global step barrier.
+    # <_world_lock> guards mutations of the shared maze / personas_tile so that
+    # concurrent loops do not corrupt tile event sets. LLM-heavy cognition runs
+    # OUTSIDE this lock (accepting eventual consistency, like the prior parallel
+    # design), throttled only by <_llm_sem> to avoid hammering the API.
+    self._world_lock = threading.RLock()
+    try:
+      self._llm_sem = threading.Semaphore(persona_plan_max_workers)
+    except NameError:
+      self._llm_sem = threading.Semaphore(8)
+    self._stop_event = threading.Event()
+    self._session_gen = 0
+    self._persona_threads = {}
+    self._orchestrator_thread = None
+    # Per-persona object-action cleanup entries: name -> (event_tuple, tile).
+    self._obj_cleanup = {}
+    # Per-persona monotonic movement sequence numbers (frontend diffs on these).
+    self._persona_seq = {}
+    self._first_plan_done = 0
+    # Per-NPC walk pace + staggered movement unlock (set per session).
+    self._persona_walk_speed = {}
+    self._persona_move_unlock = {}
+    # Continuous game clock (wall-clock driven, decoupled from steps).
+    self._clock_lock = threading.Lock()
+    self._clock_boot_real = None
+    self._clock_boot_game = None
+    self._night_skip_offset = datetime.timedelta(0)
 
     # SIGNALING THE FRONTEND SERVER: 
     # curr_sim_code.json contains the current simulation code, and
@@ -161,6 +211,34 @@ class ReverieServer:
         outfile.write(json.dumps(curr_step, indent=2))
     else:
       print("Live mode: backend waits for map page to send environment updates.")
+
+    self._refresh_game_speed()
+
+    runtime_status.reset_files()
+    self._runtime_session_token = self._read_session_token()
+    try:
+      from utils import reload_llm_runtime_config
+      reload_llm_runtime_config()
+    except ImportError:
+      pass
+    runtime_status.sync_llm_configured()
+    runtime_status.log_event(
+      "INFO", 
+      f"后端已启动：{len(self.personas)} 位居民，"
+      f"游戏时间 {self.curr_time.strftime('%m-%d %H:%M')}")
+    runtime_status.update_sim_debug(
+      status="idle",
+      step=self.step,
+      game_time=self.curr_time.strftime("%B %d, %Y, %H:%M:%S"),
+      game_time_hm=self.curr_time.strftime("%H:%M"),
+      agent_count=len(self.personas),
+      sec_per_step=self.sec_per_step,
+      real_seconds_per_step=real_seconds_per_step,
+      minutes_per_game_hour=round(
+        (3600 / self.sec_per_step) * real_seconds_per_step / 60, 1))
+
+    from game.orchestrator_hook import attach
+    attach(self)
 
 
   def save(self): 
@@ -310,7 +388,11 @@ class ReverieServer:
 
     # The main while loop of Reverie. 
     while (True): 
-      # Done with this iteration if <int_counter> reaches 0. 
+      from game.orchestrator import on_tick_start, on_tick_end
+      self._maybe_reset_for_new_session()
+      on_tick_start(self)
+
+      # Done with this iteration if <int_counter> reaches 0.
       if int_counter == 0: 
         break
 
@@ -332,6 +414,14 @@ class ReverieServer:
           pass
       
       if env_retrieved:
+        step_t0 = time.time()
+
+        if self.step == 0:
+          runtime_status.begin_init(
+            len(self.personas), "正在为居民生成初始计划…")
+          runtime_status.log_event(
+            "INFO", "收到首个环境帧，开始为居民生成初始计划 ...")
+
         if realtime_mode:
           print(f"[Live] Processing step {self.step} ...")
 
@@ -346,6 +436,11 @@ class ReverieServer:
           # We first move our personas in the backend environment to match 
           # the frontend environment. 
           for persona_name, persona in self.personas.items(): 
+            if persona_name not in new_env:
+              runtime_status.log_event(
+                "WARN",
+                f"环境帧缺少 {persona_name}，跳过（请重启对局以同步居民数）")
+              continue
             # <curr_tile> is the tile that the persona was at previously. 
             curr_tile = self.personas_tile[persona_name]
             # <new_tile> is the tile that the persona will move to right now,
@@ -380,26 +475,29 @@ class ReverieServer:
           # This is where the core brains of the personas are invoked. 
           movements = {"persona": dict(), 
                        "meta": dict()}
-          for persona_name, persona in self.personas.items(): 
-            # <next_tile> is a x,y coordinate. e.g., (58, 9)
-            # <pronunciatio> is an emoji. e.g., "\ud83d\udca4"
-            # <description> is a string description of the movement. e.g., 
-            #   writing her next novel (editing her novel) 
-            #   @ double studio:double studio:common room:sofa
-            next_tile, pronunciatio, description = persona.move(
-              self.maze, self.personas, self.personas_tile[persona_name], 
-              self.curr_time)
-            movements["persona"][persona_name] = {}
-            movements["persona"][persona_name]["movement"] = next_tile
-            movements["persona"][persona_name]["pronunciatio"] = pronunciatio
-            movements["persona"][persona_name]["description"] = description
-            movements["persona"][persona_name]["chat"] = (persona
-                                                          .scratch.chat)
+          movements["persona"], tick_meta = self._run_persona_moves_parallel(
+            self.curr_time)
 
-          # Include the meta information about the current stage in the 
+          # Include the meta information about the current stage in the
           # movements dictionary. 
           movements["meta"]["curr_time"] = (self.curr_time 
                                              .strftime("%B %d, %Y, %H:%M:%S"))
+          movements["meta"]["step"] = self.step
+          movements["meta"]["sec_per_step"] = self.sec_per_step
+          movements["meta"]["game_time_hm"] = self.curr_time.strftime("%H:%M")
+          movements["meta"].update(tick_meta)
+          movements["meta"]["real_seconds_per_step"] = tick_meta[
+            "real_wait_seconds"]
+          self._next_real_wait = tick_meta["real_wait_seconds"]
+          if tick_meta["tick_mode"] != "default":
+            runtime_status.log_event(
+              "INFO",
+              f"动态步进：{tick_meta['tick_mode']} "
+              f"(播放 {tick_meta['execute_duration']}s · "
+              f"下次 {tick_meta['real_wait_seconds']}s)")
+
+          if self.step == 0:
+            runtime_status.finish_init("第 0 步处理完成，仿真开始运行")
 
           # We then write the personas' movements to a file that will be sent 
           # to the frontend server. 
@@ -416,13 +514,297 @@ class ReverieServer:
 
           # After this cycle, the world takes one step forward, and the 
           # current time moves by <sec_per_step> amount. 
+          prev_hour = self.curr_time.hour
           self.step += 1
           self.curr_time += datetime.timedelta(seconds=self.sec_per_step)
+          skipped_night = self._maybe_skip_night_hours()
+          if not skipped_night and self.curr_time.hour != prev_hour:
+            runtime_status.log_event(
+              "INFO", 
+              f"游戏时间来到 {self.curr_time.strftime('%H:%M')}"
+              f"（step {self.step}）")
+
+          runtime_status.update_sim_debug(
+            step=self.step,
+            game_time=self.curr_time.strftime("%B %d, %Y, %H:%M:%S"),
+            game_time_hm=self.curr_time.strftime("%H:%M"),
+            agent_count=len(self.personas),
+            sec_per_step=self.sec_per_step,
+            real_seconds_per_step=tick_meta["real_wait_seconds"],
+            tick_mode=tick_meta["tick_mode"],
+            execute_duration=tick_meta["execute_duration"],
+            last_step_seconds=round(time.time() - step_t0, 2),
+            status="running")
+
+          on_tick_end(self)
 
           int_counter -= 1
           
       # Sleep so we don't burn our machines. 
       time.sleep(self.server_sleep)
+
+
+  def _maybe_skip_night_hours(self):
+    """Skip 00:00–(day_start-1); log once when a jump happens."""
+    new_time, jumped = time_policy.skip_night_time(self.curr_time)
+    if not jumped:
+      return False
+    before = self.curr_time.strftime("%m-%d %H:%M")
+    self.curr_time = new_time
+    runtime_status.log_event(
+      "INFO",
+      f"夜间快进 {before} → {self.curr_time.strftime('%m-%d %H:%M')} "
+      f"（{time_policy.day_start_hour}:00 前不模拟）")
+    return True
+
+
+  def _read_session_token(self):
+    path = f"{fs_temp_storage}/active_sim.json"
+    if not check_if_file_exists(path):
+      return None
+    try:
+      with open(path, encoding="utf-8") as infile:
+        return json.load(infile).get("session_token")
+    except (ValueError, OSError):
+      return None
+
+  def _read_live_meta(self):
+    sim_folder = f"{fs_storage}/{self.sim_code}"
+    meta_path = f"{sim_folder}/reverie/meta.json"
+    if not check_if_file_exists(meta_path):
+      return None
+    try:
+      with open(meta_path, encoding="utf-8") as infile:
+        return json.load(infile)
+    except (ValueError, OSError):
+      return None
+
+  def _personas_match_meta(self, meta):
+    if not meta:
+      return True
+    expected = set(meta.get("persona_names") or [])
+    loaded = set(self.personas.keys())
+    return expected == loaded
+
+  def _reload_personas_from_disk(self, meta=None):
+    """
+    Reload persona instances from live_session after the web launcher
+    recreates or trims the roster (e.g. 3 -> 25 agents).
+    """
+    meta = meta or self._read_live_meta()
+    if not meta:
+      return False
+
+    sim_folder = f"{fs_storage}/{self.sim_code}"
+    init_env_file = f"{sim_folder}/init_positions.json"
+    if not check_if_file_exists(init_env_file):
+      init_env_file = f"{sim_folder}/environment/{str(meta.get('step', 0))}.json"
+    if not check_if_file_exists(init_env_file):
+      init_env_file = f"{sim_folder}/environment/0.json"
+    if not check_if_file_exists(init_env_file):
+      runtime_status.log_event("ERROR", "重载居民失败：找不到初始位置文件")
+      return False
+
+    try:
+      with open(init_env_file, encoding="utf-8") as infile:
+        init_env = json.load(infile)
+    except (ValueError, OSError) as exc:
+      runtime_status.log_event("ERROR", f"重载居民失败：无法读取初始位置 ({exc})")
+      return False
+
+    for persona_name, persona in list(self.personas.items()):
+      tile = self.personas_tile.get(persona_name)
+      if tile:
+        try:
+          self.maze.remove_subject_events_from_tile(persona.name, tile)
+        except Exception:
+          pass
+
+    self.personas.clear()
+    self.personas_tile.clear()
+
+    missing = []
+    for persona_name in meta.get("persona_names", []):
+      if persona_name not in init_env:
+        missing.append(persona_name)
+        continue
+      persona_folder = f"{sim_folder}/personas/{persona_name}"
+      if not os.path.isdir(persona_folder):
+        missing.append(persona_name)
+        continue
+      p_x = init_env[persona_name]["x"]
+      p_y = init_env[persona_name]["y"]
+      curr_persona = Persona(persona_name, persona_folder)
+      self.personas[persona_name] = curr_persona
+      self.personas_tile[persona_name] = (p_x, p_y)
+      self.maze.add_event_from_tile(
+        curr_persona.scratch.get_curr_event_and_desc(), (p_x, p_y))
+
+    if missing:
+      runtime_status.log_event(
+        "WARN",
+        f"重载时跳过 {len(missing)} 名居民（缺少位置或存档）："
+        + "、".join(m.split()[0] for m in missing[:5]))
+
+    try:
+      self.step = int(meta.get("step", 0))
+      self.curr_time = datetime.datetime.strptime(
+        meta["curr_time"], "%B %d, %Y, %H:%M:%S")
+      if realtime_mode:
+        self.sec_per_step = game_sec_per_step
+    except (ValueError, OSError, KeyError):
+      pass
+
+    runtime_status.update_sim_debug(
+      agent_count=len(self.personas),
+      step=self.step,
+      game_time=self.curr_time.strftime("%B %d, %Y, %H:%M:%S"),
+      game_time_hm=self.curr_time.strftime("%H:%M"),
+      sec_per_step=self.sec_per_step)
+    runtime_status.log_event(
+      "INFO",
+      f"已重载 {len(self.personas)} 位居民（step {self.step}）")
+    return True
+
+  def _maybe_reset_for_new_session(self):
+    """
+    When the web launcher starts a new live game, active_sim.json gets a fresh
+    session_token and live_session is recreated. Reset runtime files and reload
+    the in-memory persona roster so agent count matches the map page.
+    """
+    token = self._read_session_token()
+    meta = self._read_live_meta()
+    roster_mismatch = not self._personas_match_meta(meta)
+    token_changed = bool(token) and token != self._runtime_session_token
+
+    if not token_changed and not roster_mismatch:
+      return False
+
+    if token:
+      self._runtime_session_token = token
+    runtime_status.reset_files()
+    runtime_status.sync_llm_configured()
+
+    if meta:
+      try:
+        self.step = int(meta.get("step", 0))
+        self.curr_time = datetime.datetime.strptime(
+          meta["curr_time"], "%B %d, %Y, %H:%M:%S")
+        if realtime_mode:
+          self.sec_per_step = game_sec_per_step
+      except (ValueError, OSError, KeyError):
+        pass
+
+    if roster_mismatch or token_changed:
+      self._reload_personas_from_disk(meta)
+
+    active = {}
+    try:
+      with open(f"{fs_temp_storage}/active_sim.json", encoding="utf-8") as infile:
+        active = json.load(infile)
+    except (ValueError, OSError):
+      pass
+    if token_changed and active.get("mode") == "detective":
+      try:
+        from game.orchestrator import reset_detective_runtime
+        reset_detective_runtime(self)
+        self.scenario_ready = False
+      except Exception as exc:
+        runtime_status.log_event("WARN", f"侦探状态重置失败：{exc}")
+
+    count = active.get("agent_count", len(self.personas))
+    runtime_status.log_event(
+      "INFO", f"新游戏会话开始（{count} 位居民，step {self.step}）")
+    try:
+      from utils import bootstrap_action_duration_max, llm_configured
+      if not llm_configured():
+        runtime_status.log_event(
+          "WARN",
+          "未配置 LLM_API_KEY：NPC 走本地回退（不调用大模型，动作约 "
+          f"{bootstrap_action_duration_max} 分钟游戏时间切换一次）。"
+          "请复制 .env.example → .env 并填写密钥。")
+    except ImportError:
+      pass
+    return True
+
+
+  def _compute_persona_move(self, persona_name, persona, curr_time):
+    """Runs one persona cognitive tick; safe to call from worker threads."""
+    if getattr(self, "game_phase", "") == "END":
+      tile = self.personas_tile.get(persona_name, persona.scratch.curr_tile)
+      tick_state = tick_schedule.persona_tick_state(persona, False, None)
+      return (persona_name, tile, "⏸", "frozen", None, tick_state)
+    if getattr(persona.scratch, "is_dead", False):
+      tile = self.personas_tile.get(persona_name, persona.scratch.curr_tile)
+      tick_state = tick_schedule.persona_tick_state(persona, False, None)
+      return (persona_name, tile, "💀", "deceased", None, tick_state)
+    if getattr(persona.scratch, "cognitive_tier", "core") == "simplified":
+      from game.npc_scripts import simplified_move
+      tile = self.personas_tile.get(persona_name, persona.scratch.curr_tile)
+      next_tile, pronunciatio, description, chat = simplified_move(
+        persona, tile, curr_time)
+      tick_state = tick_schedule.persona_tick_state(persona, False, chat)
+      return (persona_name, next_tile, pronunciatio, description, chat,
+              tick_state)
+    track_init = self.step == 0
+    if track_init:
+      runtime_status.init_persona_started(persona_name)
+    had_planned_path = bool(persona.scratch.planned_path)
+    next_tile, pronunciatio, description = persona.move(
+      self.maze, self.personas, self.personas_tile[persona_name], curr_time)
+    chat = persona.scratch.chat
+    tick_state = tick_schedule.persona_tick_state(
+      persona, had_planned_path, chat)
+    if track_init:
+      runtime_status.init_persona_done(persona_name)
+    return (persona_name, next_tile, pronunciatio, description, chat,
+            tick_state)
+
+  def _run_persona_moves_parallel(self, curr_time):
+    """Step-0 bootstrap: plan all personas concurrently."""
+    try:
+      max_workers = persona_plan_max_workers
+    except NameError:
+      max_workers = 8
+
+    total = len(self.personas)
+    workers = max(1, min(total, max_workers))
+    movements_persona = {}
+    persona_states = []
+
+    def _task(item):
+      name, persona = item
+      try:
+        return self._compute_persona_move(name, persona, curr_time)
+      except Exception as exc:
+        if self.step == 0:
+          runtime_status.init_persona_failed(name, str(exc))
+          runtime_status.init_persona_done(name)
+        else:
+          runtime_status.log_event("ERROR", f"{name} 认知 tick 失败：{exc}")
+        tile = self.personas_tile.get(name, persona.scratch.curr_tile)
+        tick_state = tick_schedule.persona_tick_state(persona, False, None)
+        return (name, tile, "🙂", "原地待命（初始化兜底）", None, tick_state)
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+      futures = [pool.submit(_task, item) for item in self.personas.items()]
+      for fut in as_completed(futures):
+        try:
+          result = fut.result()
+        except Exception as exc:
+          runtime_status.log_event("ERROR", f"初始规划线程异常：{exc}")
+          continue
+        name, next_tile, pronunciatio, description, chat, tick_state = result
+        persona_states.append(tick_state)
+        movements_persona[name] = {
+          "movement": next_tile,
+          "pronunciatio": pronunciatio,
+          "description": description,
+          "chat": chat,
+        }
+
+    tick_meta = tick_schedule.compute_tick_meta(persona_states)
+    return movements_persona, tick_meta
 
 
   def _prune_step_files(self, sim_folder, current_step, keep=3):
@@ -454,18 +836,389 @@ class ReverieServer:
       print(f"Removed ephemeral session folder: {self.sim_code}")
 
 
+  # ==========================================================================
+  #  PER-NPC INDEPENDENT REALTIME LOOPS
+  # ==========================================================================
+
+  def _refresh_game_speed(self):
+    """Re-read utils timing constants (survives Reverie process + launcher restarts)."""
+    from utils import game_sec_per_step, real_seconds_per_step
+    self.sec_per_step = game_sec_per_step
+    self._game_speed = (float(game_sec_per_step) / real_seconds_per_step
+                        if real_seconds_per_step else 1.0)
+
+  def _reset_realtime_clock(self):
+    self._refresh_game_speed()
+    with self._clock_lock:
+      self._clock_boot_real = time.time()
+      self._clock_boot_game = self.curr_time
+      self._night_skip_offset = datetime.timedelta(0)
+
+  def now_game_time(self):
+    """
+    Continuous, wall-clock-driven game time. There is no global step; every
+    persona loop reads the current game time when it starts a cognitive tick.
+    Night hours are skipped by accumulating an offset so time stays monotonic.
+    """
+    with self._clock_lock:
+      if self._clock_boot_real is None:
+        self._clock_boot_real = time.time()
+        self._clock_boot_game = self.curr_time
+      elapsed_real = time.time() - self._clock_boot_real
+      raw = (self._clock_boot_game
+             + datetime.timedelta(seconds=elapsed_real * self._game_speed)
+             + self._night_skip_offset)
+      if time_policy.is_skipped_night_time(raw):
+        target = raw.replace(hour=time_policy.day_start_hour,
+                             minute=0, second=0, microsecond=0)
+        self._night_skip_offset += (target - raw)
+        raw = target
+      self.curr_time = raw
+      return raw
+
+  def _read_environment_live(self):
+    """Latest frontend-reported tile positions snapshot (all personas)."""
+    sim_folder = f"{fs_storage}/{self.sim_code}"
+    path = f"{sim_folder}/environment_live.json"
+    if not check_if_file_exists(path):
+      return {}
+    try:
+      with open(path, encoding="utf-8") as infile:
+        return json.load(infile)
+    except (ValueError, OSError):
+      return {}
+
+  def _reported_tile(self, persona_name, env):
+    entry = env.get(persona_name) if env else None
+    if not entry:
+      return None
+    try:
+      return (int(entry["x"]), int(entry["y"]))
+    except (KeyError, TypeError, ValueError):
+      return None
+
+  def _persona_world_sync(self, persona_name, persona, reported_tile):
+    """
+    Mirror the frontend position onto the backend maze and (re)apply object
+    action events, all under <_world_lock>. Returns the resolved tile.
+    Replicates the pre-move sync block of the old single-step start_server.
+    """
+    with self._world_lock:
+      prev = self._obj_cleanup.pop(persona_name, None)
+      if prev is not None:
+        prev_event, prev_tile = prev
+        self.maze.turn_event_from_tile_idle(prev_event, prev_tile)
+
+      curr_tile = self.personas_tile.get(
+        persona_name, persona.scratch.curr_tile)
+      new_tile = reported_tile if reported_tile is not None else curr_tile
+      self.personas_tile[persona_name] = new_tile
+      self.maze.remove_subject_events_from_tile(persona.name, curr_tile)
+      self.maze.add_event_from_tile(
+        persona.scratch.get_curr_event_and_desc(), new_tile)
+
+      # If the persona has already arrived (no path left), the object it is
+      # using takes on its action event until the next tick clears it.
+      if not persona.scratch.planned_path:
+        obj_event = persona.scratch.get_curr_obj_event_and_desc()
+        self.maze.add_event_from_tile(obj_event, new_tile)
+        self._obj_cleanup[persona_name] = (obj_event, new_tile)
+        blank = (obj_event[0], None, None, None)
+        self.maze.remove_event_from_tile(blank, new_tile)
+      return new_tile
+
+  def _write_persona_movement(self, persona_name, payload):
+    sim_folder = f"{fs_storage}/{self.sim_code}"
+    mv_dir = f"{sim_folder}/movement_live"
+    try:
+      os.makedirs(mv_dir, exist_ok=True)
+      safe = persona_name.replace(" ", "_")
+      path = f"{mv_dir}/{safe}.json"
+      tmp = path + ".tmp"
+      with open(tmp, "w", encoding="utf-8") as outfile:
+        json.dump(payload, outfile, ensure_ascii=False)
+      os.replace(tmp, path)
+    except OSError:
+      pass
+
+  def _write_live_clock(self):
+    """Publish the continuous game clock for the frontend HUD / Django."""
+    sim_folder = f"{fs_storage}/{self.sim_code}"
+    mv_dir = f"{sim_folder}/movement_live"
+    gt = self.now_game_time()
+    payload = {
+      "curr_time": gt.strftime("%B %d, %Y, %H:%M:%S"),
+      "game_time_hm": gt.strftime("%H:%M"),
+      "step": self.step,
+    }
+    try:
+      os.makedirs(mv_dir, exist_ok=True)
+      tmp = f"{mv_dir}/_clock.json.tmp"
+      with open(tmp, "w", encoding="utf-8") as outfile:
+        json.dump(payload, outfile, ensure_ascii=False)
+      os.replace(tmp, f"{mv_dir}/_clock.json")
+    except OSError:
+      pass
+
+  def _persona_loop(self, persona_name, generation):
+    """One NPC's fully independent cognitive+movement loop."""
+    first_plan = True
+    unlock_at = self._persona_move_unlock.get(persona_name, 0.0)
+    while not self._stop_event.is_set() and generation == self._session_gen:
+      now = time.time()
+      if now < unlock_at:
+        self._stop_event.wait(timeout=min(0.25, unlock_at - now))
+        continue
+
+      if getattr(self, "game_phase", "") == "END":
+        self._stop_event.wait(timeout=2.0)
+        continue
+
+      if not getattr(self, "scenario_ready", False):
+        self._stop_event.wait(timeout=0.25)
+        continue
+
+      wait = real_seconds_per_step
+      try:
+        persona = self.personas.get(persona_name)
+        if persona is None:
+          return
+
+        env = self._read_environment_live()
+        reported = self._reported_tile(persona_name, env)
+        curr_tile = self._persona_world_sync(persona_name, persona, reported)
+        curr_time = self.now_game_time()
+
+        if first_plan:
+          if not getattr(persona.scratch, "bootstrap_done", False):
+            runtime_status.init_persona_started(persona_name)
+
+        if getattr(persona.scratch, "cognitive_tier", "core") == "simplified":
+          from game.npc_scripts import simplified_move
+          next_tile, pronunciatio, description, chat = simplified_move(
+            persona, curr_tile, curr_time)
+          had_planned_path = False
+        else:
+          had_planned_path = bool(persona.scratch.planned_path)
+          with self._llm_sem:
+            if self._stop_event.is_set() or generation != self._session_gen:
+              return
+            next_tile, pronunciatio, description = persona.move(
+              self.maze, self.personas, curr_tile, curr_time)
+          chat = persona.scratch.chat
+
+        seq = self._persona_seq.get(persona_name, 0) + 1
+        self._persona_seq[persona_name] = seq
+        tick_state = tick_schedule.persona_tick_state(
+          persona, had_planned_path, chat)
+        walk_sec = self._persona_walk_speed.get(persona_name)
+        meta = tick_schedule.compute_tick_meta([tick_state], walk_sec)
+        payload = {
+          "name": persona_name,
+          "seq": seq,
+          "movement": list(next_tile),
+          "pronunciatio": pronunciatio,
+          "description": description,
+          "chat": chat,
+          "execute_duration": meta["execute_duration"],
+          "walk_tile_seconds": walk_sec,
+          "tick_mode": meta["tick_mode"],
+          "game_time_hm": curr_time.strftime("%H:%M"),
+          "curr_time": curr_time.strftime("%B %d, %Y, %H:%M:%S"),
+        }
+        self._write_persona_movement(persona_name, payload)
+        wait = meta["real_wait_seconds"]
+
+        try:
+          snap = persona_trace.build_snapshot(persona, payload, curr_time)
+          runtime_status.publish_persona_trace(persona_name, snap)
+          act = snap.get("decision", {}).get("current_action") or ""
+          runtime_status.log_persona_event(
+            persona_name, "INFO",
+            f"[{meta['tick_mode']}] {act[:100]}")
+        except Exception:
+          pass
+
+        if first_plan:
+          if not getattr(persona.scratch, "bootstrap_done", False):
+            runtime_status.init_persona_done(persona_name)
+            self._note_first_plan_done()
+          first_plan = False
+      except Exception as exc:
+        runtime_status.log_event(
+          "ERROR", f"{persona_name} 独立循环异常：{exc}")
+        runtime_status.log_persona_event(
+          persona_name, "ERROR", f"循环异常：{exc}")
+        if first_plan:
+          try:
+            runtime_status.init_persona_failed(persona_name, str(exc))
+            p = self.personas.get(persona_name)
+            if p and not getattr(p.scratch, "bootstrap_done", False):
+              runtime_status.init_persona_done(persona_name)
+              self._note_first_plan_done()
+          except Exception:
+            pass
+          first_plan = False
+        wait = real_seconds_per_step
+      # Interruptible per-NPC pace: chat fast, walking medium, idle slow.
+      self._stop_event.wait(timeout=max(0.05, wait))
+
+  def _note_first_plan_done(self):
+    with self._world_lock:
+      self._first_plan_done += 1
+      done = self._first_plan_done
+      total = len(self.personas)
+    if total and done >= total:
+      runtime_status.finish_init("所有居民已生成初始计划，仿真运行中")
+
+  def _orchestrator_loop(self, generation):
+    """
+    STL detective layer, decoupled from NPC pacing. Processes the inbox and
+    refreshes the HUD frequently; runs conspire + full state publish at the
+    baseline cadence so LLM-driven conspiracy stays as rare as before.
+    """
+    from game.orchestrator import on_tick_start, on_tick_end, publish_state
+    last_slow = 0.0
+    while not self._stop_event.is_set() and generation == self._session_gen:
+      # Each concern is isolated so a failure in one (e.g. STL publish) never
+      # blocks the game clock or the baseline detective tick.
+      try:
+        on_tick_start(self)
+      except Exception as exc:
+        runtime_status.log_event("ERROR", f"inbox 处理异常：{exc}")
+      self._write_live_clock()
+      runtime_status.flush_llm_stats_file()
+      try:
+        publish_state(self)
+      except Exception:
+        pass
+      now = time.time()
+      if now - last_slow >= real_seconds_per_step:
+        last_slow = now
+        self.step += 1
+        try:
+          runtime_status.update_sim_debug(
+            step=self.step,
+            game_time=self.curr_time.strftime("%B %d, %Y, %H:%M:%S"),
+            game_time_hm=self.curr_time.strftime("%H:%M"),
+            agent_count=len(self.personas),
+            sec_per_step=self.sec_per_step,
+            status="running")
+          on_tick_end(self)
+        except Exception as exc:
+          runtime_status.log_event("ERROR", f"orchestrator tick 异常：{exc}")
+      self._stop_event.wait(timeout=0.5)
+
+  def _start_session_threads(self):
+    import random
+    try:
+      from utils import (
+        game_start_wait_seconds,
+        persona_start_delay_max_seconds,
+        walk_tile_seconds_min,
+        walk_tile_seconds_max,
+      )
+    except ImportError:
+      game_start_wait_seconds = 3.0
+      persona_start_delay_max_seconds = 10.0
+      walk_tile_seconds_min = 0.28
+      walk_tile_seconds_max = 0.52
+
+    self._session_gen += 1
+    gen = self._session_gen
+    self._stop_event.clear()
+    self._obj_cleanup = {}
+    self._persona_seq = {}
+    self._first_plan_done = 0
+    self._persona_walk_speed = {}
+    self._persona_move_unlock = {}
+    session_base = time.time() + max(0.0, game_start_wait_seconds)
+    lo = min(walk_tile_seconds_min, walk_tile_seconds_max)
+    hi = max(walk_tile_seconds_min, walk_tile_seconds_max)
+    for name in self.personas:
+      self._persona_walk_speed[name] = random.uniform(lo, hi)
+      self._persona_move_unlock[name] = (
+        session_base + random.uniform(0.0, persona_start_delay_max_seconds))
+    self._reset_realtime_clock()
+    # Ensure STL dirs exist at the cwd-relative path so the orchestrator's
+    # publish_state / inbox handling never fails on a missing folder.
+    sim_folder = f"{fs_storage}/{self.sim_code}"
+    for sub in ("stl_inbox", "stl_outbox"):
+      try:
+        os.makedirs(f"{sim_folder}/{sub}", exist_ok=True)
+      except OSError:
+        pass
+    # Clear any stale per-NPC movement files from a previous roster.
+    mv_dir = f"{sim_folder}/movement_live"
+    try:
+      if os.path.isdir(mv_dir):
+        for name in os.listdir(mv_dir):
+          if name.endswith(".json") or name.endswith(".tmp"):
+            try:
+              os.remove(os.path.join(mv_dir, name))
+            except OSError:
+              pass
+      else:
+        os.makedirs(mv_dir, exist_ok=True)
+    except OSError:
+      pass
+
+    runtime_status.begin_init(
+      len(self.personas), "正在准备案件与居民日程…")
+    runtime_status.sync_llm_configured()
+    self._persona_threads = {}
+    for name in list(self.personas.keys()):
+      thread = threading.Thread(
+        target=self._persona_loop, args=(name, gen),
+        name=f"npc-{name}", daemon=True)
+      self._persona_threads[name] = thread
+      thread.start()
+    self._orchestrator_thread = threading.Thread(
+      target=self._orchestrator_loop, args=(gen,),
+      name="stl-orchestrator", daemon=True)
+    self._orchestrator_thread.start()
+    runtime_status.log_event(
+      "INFO", f"已启动 {len(self._persona_threads)} 个独立居民循环 "
+              f"+ 1 个调度线程（会话 #{gen}）")
+
+  def _stop_session_threads(self):
+    self._stop_event.set()
+    threads = list(self._persona_threads.values())
+    if self._orchestrator_thread:
+      threads.append(self._orchestrator_thread)
+    for thread in threads:
+      try:
+        thread.join(timeout=5.0)
+      except RuntimeError:
+        pass
+    self._persona_threads = {}
+    self._orchestrator_thread = None
+
   def run_realtime_loop(self):
-    print("Live realtime mode is ON.")
+    print("Live realtime mode (per-NPC independent loops) is ON.")
     print("Open the map: http://localhost:8000/simulator/ -> Enter World")
-    print(f"Each step waits ~{real_seconds_per_step}s (game time still +10s/step).")
+    print(f"Each NPC runs its own cognitive loop; continuous game clock: "
+          f"{real_seconds_per_step}s real = 1 game minute "
+          f"({self._game_speed:.0f}×). Slow NPCs no longer block others.")
     print("Press Ctrl+C to stop. Progress is NOT saved.\n---")
+    self._start_session_threads()
     try:
       while True:
-        self.start_server(1)
-        if real_seconds_per_step > 0:
-          time.sleep(real_seconds_per_step)
+        time.sleep(0.5)
+        # A new web-launcher game always writes a fresh session_token; restart
+        # the per-NPC loops only on that change. <_maybe_reset_for_new_session>
+        # updates _runtime_session_token and reloads the roster, so the guard
+        # will not busy-loop even if some personas fail to reload.
+        token = self._read_session_token()
+        if token and token != self._runtime_session_token:
+          runtime_status.log_event(
+            "INFO", "检测到新游戏会话，重启居民独立循环 …")
+          self._stop_session_threads()
+          self._maybe_reset_for_new_session()
+          self._start_session_threads()
     except KeyboardInterrupt:
-      print("\nRealtime loop stopped.")
+      print("\nRealtime loop stopping ...")
+      self._stop_session_threads()
       if not persist_saves:
         self._cleanup_live_session()
 

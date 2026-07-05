@@ -1,0 +1,15 @@
+poignancy_event_v1.txt
+
+!<INPUT 1>!: agent name
+!<INPUT 1>!: iss
+!<INPUT 2>!: name
+!<INPUT 3>!: event description
+
+<commentblockmarker>###</commentblockmarker>
+以下是 !<INPUT 0>! 的简介：
+!<INPUT 1>!
+
+在 1–10 分之间评分（1=极 mundane 如刷牙，10=极重要如分手），该事件对 !<INPUT 2>! 的重要程度：
+
+事件：!<INPUT 3>!
+评分（只返回 1–10 的整数）：

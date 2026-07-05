@@ -1,0 +1,16 @@
+decide_to_react_v1.txt
+
+<commentblockmarker>###</commentblockmarker>
+任务：给定上下文与两个选项，判断主体应选哪一项。
+
+示例：Jane 与 Liz 是室友，都在等用卫生间 → 选 Option 1 等待。
+示例：Sam 与 Sarah 去不同区域 → 选 Option 2 继续当前行动。
+---
+Context: !<INPUT 0>!
+现在是 !<INPUT 1>!。
+!<INPUT 2>!
+!<INPUT 3>!
+问题：以下两个选项，!<INPUT 4>! 应怎么做？
+Option 1: 等待 !<INPUT 5>!，直到 !<INPUT 6>! 完成 !<INPUT 7>!
+Option 2: 现在继续 !<INPUT 8>!
+Reasoning:

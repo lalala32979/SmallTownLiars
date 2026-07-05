@@ -7,7 +7,7 @@ alwaysApply: true
 
 ## 项目简介
 
-Stanford 论文「Generative Agents」的仿真代码：多智能体在小城镇环境中模拟 believable 人类行为。
+Stanford 论文「Generative Agents」的仿真代码，已改造为**实时 Live 模式**：无存档、时间自动推进、单一入口。长期目标是按 `技术设计_v2/` 做成侦探游戏「Small Town Liars」（25 NPC，3 天破案）。
 
 ## 目录结构
 
@@ -15,19 +15,38 @@ Stanford 论文「Generative Agents」的仿真代码：多智能体在小城镇
 |------|------|
 | `environment/frontend_server/` | Django 环境服务器（`manage.py`） |
 | `reverie/backend_server/` | 智能体仿真服务器（`reverie.py`） |
-| `reverie/compress_sim_storage.py` | 压缩仿真存档用于演示 |
-| `environment/frontend_server/static_dirs/assets/the_ville/` | 地图与视觉资源 |
+| `environment/frontend_server/sim_manager.py` | live_session 重置、随机皮肤分配 |
+| `environment/frontend_server/static_dirs/assets/the_ville/` | 地图资源 |
+| `environment/frontend_server/static_dirs/assets/characters/` | 角色立绘（25 套 + profile 头像） |
+| `storage/` | 仅保留 `base_the_ville_isabella_maria_klaus`(3人)、`base_the_ville_n25`(25人) 两个模板 |
 
 ## 运行要点
 
-1. 先启环境服：`environment/frontend_server` → `python manage.py runserver`
-2. 再启仿真服：`reverie/backend_server` → `python reverie.py`
-3. 浏览器：`http://localhost:8000/simulator_home`，仿真命令 `run <步数>`
-4. Python 建议 3.9；依赖见 `requirements.txt`
-5. 首次需在 `reverie/backend_server/utils.py` 配置 OpenAI API Key（该文件勿提交）
+1. **唯一入口**：项目根目录双击 `start.bat`（启动 Django + Reverie + 打开浏览器）
+2. 浏览器 `http://localhost:8000/simulator/` → 选人数 → **开始游戏**（直接进地图）
+3. Reverie 自动按时间推进（`realtime_mode=True`，**2 秒真实时间 = 1 分钟游戏时间**），无需手动 `run`
+4. 不保存进度：`persist_saves=False`；Ctrl+C 会删除 `storage/live_session/`
+5. Python 3.9 + `venv/`；首次需在 `reverie/backend_server/utils.py` 配置 DeepSeek API Key（该文件勿提交，embedding 用本地哈希）
+
+## Live 模式机制（勿破坏）
+
+- 网页「开始游戏」→ `sim_manager.reset_live_session()`：从模板复制到 `live_session`，清空 `environment/*.json`（防止后端抢跑），初始位置存 `init_positions.json`
+- 前后端通过 `storage/live_session/environment/{step}.json`（前端写）和 `movement/{step}.json`（后端写）逐 step 同步；旧 step 文件自动裁剪（保留 3 步）
+- Reverie 启动读取 `temp_storage/active_sim.json`；`reverie.py` 的 `run_realtime_loop()` 是主循环
+- 地图页黑色主题：地图居中带边框，右侧居民面板；NPC 皮肤由 `sim_manager.assign_random_skins()` 随机分配
+
+## 已知问题
+
+- 首次 step 要等 LLM 生成全天日程（3 人约 1–5 分钟，25 人 10+ 分钟）；期间 `update_environment` 轮询返回 `{"<step>": -1}` 刷屏属正常
+- LLM 偶尔返回无效地点（`KeyError: kitchen`），spatial_memory 容错未做
+- 前端轮询 `timer_max=0`（每帧一次），Django 日志较吵
+
+## 下一步方向（新坑）
+
+按 `技术设计_v2/` 实现 `game/` 包：orchestrator 状态机、**侦探主角单位**（玩家可控）、首关剧本「昨夜的酒吧」，经 `stl_inbox/outbox` 与 Reverie 通信，不大改 tick loop。
 
 ## 常见任务指引
 
 - **改智能体逻辑**：`reverie/backend_server/` 下 persona、plan、cognitive 相关模块
-- **改前端/地图**：`environment/frontend_server/`
-- **调试仿真**：浏览器 replay 链接或 `debug = True`（utils.py）
+- **改前端/地图**：`environment/frontend_server/templates/home/`（home.html + main_script.html）
+- **调试仿真**：`utils.py` 中 `debug = True`

@@ -1,0 +1,27 @@
+agent_chat_v1.txt
+
+Variables:
+!<INPUT 0>! -- Init persona currently
+!<INPUT 1>! -- Target persona currently
+!<INPUT 2>! -- prior convo summary
+!<INPUT 3>! -- Context
+!<INPUT 4>! -- init persona retrieved info
+!<INPUT 5>! -- target persona retrieved info
+!<INPUT 6>! -- init persona name
+
+<commentblockmarker>###</commentblockmarker>
+角色 1：!<INPUT 0>!
+角色 2：!<INPUT 1>!
+
+过往背景：!<INPUT 2>!
+
+当前背景：!<INPUT 3>!
+当前位置：!<INPUT 4>!
+
+（!<INPUT 5>! 所知：!<INPUT 6>!；除此之外 !<INPUT 7>! 不一定更了解 !<INPUT 8>!）
+
+（!<INPUT 9>! 所知：!<INPUT 10>!；除此之外 !<INPUT 11>! 不一定更了解 !<INPUT 12>!）
+
+以下是他们用简体中文进行的对话（禁止英文对白，人名地名除外）：
+
+!<INPUT 13>!: "

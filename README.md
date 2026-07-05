@@ -2,6 +2,37 @@
 
 # Generative Agents: Interactive Simulacra of Human Behavior 
 
+---
+
+## 中文 · Small Town Liars 侦探模式
+
+**Small Town Liars**：在 Smallville 地图上推理 3 日凶案（首关「昨夜的酒吧」）。
+
+1. 复制 `.env.example` 为 `.env`，填入 `LLM_API_KEY`（DeepSeek 或 OpenRouter）
+2. `pip install -r requirements.txt`
+3. 双击 **`start.bat`**
+4. 浏览器打开 http://localhost:8000/detective_start/ 进入侦探模式  
+   （旁观仿真：http://localhost:8000/simulator/）
+
+架构：`game/` 包 + `stl_inbox/outbox` 双进程协议；详见 `INTERFACE_CONTRACT_v2.1.md` 与 `PROGRESS_v2.md`。
+
+---
+
+## 中文 · Live 实时模式（旁观）
+
+本项目已改造为**中文界面 + 实时 Live 仿真**（无存档、时间自动推进）。
+
+1. 复制 `.env.example` 为 `.env` 并配置 `LLM_API_KEY`（或沿用 `reverie/backend_server/utils.py` 环境变量）
+2. 双击项目根目录 **`start.bat`**
+3. 浏览器打开 http://localhost:8000/simulator/ → 选择居民人数 → **开始游戏**
+4. 保持「STL-Django」「STL-Reverie」两个命令行窗口运行；Ctrl+C 结束 Reverie 会清理本局  
+   再次双击 `start.bat` 会自动关闭旧窗口并重启；仅停止服务可双击 `stop_all.bat`
+
+活跃时段 **08:00–24:00**；**0:00–8:00** 游戏时间自动快进，居民不睡觉。  
+左侧面板可查看服务器日志、模型统计与运行状态。
+
+---
+
 <p align="center" width="100%">
 <img src="cover.png" alt="Smallville" style="width: 80%; min-width: 300px; display: block; margin: auto;">
 </p>

@@ -1,0 +1,11 @@
+generate_focal_pt_v1.txt
+
+Variables:
+!<INPUT 0>! -- Event/thought statements
+!<INPUT 1>! -- Count
+
+<commentblockmarker>###</commentblockmarker>
+!<INPUT 0>!
+
+仅根据以上信息，列出 !<INPUT 1>! 个最重要的高层次问题（中文，可基于陈述回答）：
+1)

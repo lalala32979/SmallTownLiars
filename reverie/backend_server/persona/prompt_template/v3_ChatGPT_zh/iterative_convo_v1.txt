@@ -1,0 +1,48 @@
+iterative_convo_v1.txt
+
+Variables:
+!<INPUT 0>! -- persona ISS
+!<INPUT 1>! -- persona name
+!<INPUT 2>! -- retrieved memory
+!<INPUT 3>! -- past context
+!<INPUT 4>! -- current location
+!<INPUT 5>! -- current context
+!<INPUT 6>! -- persona name
+!<INPUT 7>! -- target persona name
+!<INPUT 8>! -- curr convo
+!<INPUT 9>! -- persona name
+!<INPUT 10>! -- target persona name
+!<INPUT 11>! -- persona name
+!<INPUT 12>! -- persona name
+!<INPUT 13>! -- persona name
+<commentblockmarker>###</commentblockmarker>
+任务背景：
+
+第一部分
+!<INPUT 0>!
+
+!<INPUT 1>! 脑海中的记忆：
+!<INPUT 2>!
+
+第二部分
+过往背景：
+!<INPUT 3>!
+
+当前位置：!<INPUT 4>!
+
+当前背景：
+!<INPUT 5>!
+
+!<INPUT 6>! 与 !<INPUT 7>! 正在聊天，目前对话：
+!<INPUT 8>!
+
+---
+任务：!<INPUT 9>! 下一句该对 !<INPUT 10>! 说什么？对话是否在此结束？
+
+【强制】!<INPUT 11>! 的台词必须是自然简体中文口语；禁止英文对白（人名、地名除外）。
+
+输出 JSON（字符串值用中文）：
+{
+"!<INPUT 11>!": "<!<INPUT 12>! 的简体中文台词>",
+"Did the conversation end with !<INPUT 13>!'s utterance?": "<true 或 false>"
+}

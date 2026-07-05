@@ -17,6 +17,7 @@ from persona.memory_structures.associative_memory import *
 from persona.memory_structures.scratch import *
 from persona.cognitive_modules.retrieve import *
 from persona.prompt_template.run_gpt_prompt import *
+from persona.prompt_template import prompt_locale
 
 def generate_agent_chat_summarize_ideas(init_persona, 
                                         target_persona, 
@@ -50,9 +51,13 @@ def generate_summarize_agent_relationship(init_persona,
   for i in all_embedding_keys: 
     all_embedding_key_str += f"{i}\n"
 
-  summarized_relationship = run_gpt_prompt_agent_chat_summarize_relationship(
-                              init_persona, target_persona,
-                              all_embedding_key_str)[0]
+  try:
+    summarized_relationship = run_gpt_prompt_agent_chat_summarize_relationship(
+        init_persona, target_persona, all_embedding_key_str)[0]
+  except (TypeError, IndexError, KeyError):
+    summarized_relationship = (
+        f"{init_persona.scratch.name} and {target_persona.scratch.name} "
+        f"know each other from living in the same town.")
   return summarized_relationship
 
 
@@ -75,14 +80,8 @@ def generate_agent_chat(maze,
 
 def agent_chat_v1(maze, init_persona, target_persona): 
   # Chat version optimized for speed via batch generation
-  curr_context = (f"{init_persona.scratch.name} " + 
-              f"was {init_persona.scratch.act_description} " + 
-              f"when {init_persona.scratch.name} " + 
-              f"saw {target_persona.scratch.name} " + 
-              f"in the middle of {target_persona.scratch.act_description}.\n")
-  curr_context += (f"{init_persona.scratch.name} " +
-              f"is thinking of initating a conversation with " +
-              f"{target_persona.scratch.name}.")
+  curr_context = prompt_locale.npc_chat_context(
+    init_persona, target_persona, initiating=True)
 
   summarized_ideas = []
   part_pairs = [(init_persona, target_persona), 
@@ -105,14 +104,8 @@ def agent_chat_v1(maze, init_persona, target_persona):
 
 def generate_one_utterance(maze, init_persona, target_persona, retrieved, curr_chat): 
   # Chat version optimized for speed via batch generation
-  curr_context = (f"{init_persona.scratch.name} " + 
-              f"was {init_persona.scratch.act_description} " + 
-              f"when {init_persona.scratch.name} " + 
-              f"saw {target_persona.scratch.name} " + 
-              f"in the middle of {target_persona.scratch.act_description}.\n")
-  curr_context += (f"{init_persona.scratch.name} " +
-              f"is initiating a conversation with " +
-              f"{target_persona.scratch.name}.")
+  curr_context = prompt_locale.npc_chat_context(
+    init_persona, target_persona, initiating=True)
 
   print ("July 23 5")
   x = run_gpt_generate_iterative_chat_utt(maze, init_persona, target_persona, retrieved, curr_context, curr_chat)[0]
@@ -291,7 +284,156 @@ def open_convo_session(persona, convo_mode):
                               thought_embedding_pair, None)
 
 
+def _load_stl_prompt(name):
+  from pathlib import Path
+  path = Path(__file__).resolve().parents[2] / "game" / "prompts" / name
+  if path.is_file():
+    return path.read_text(encoding="utf-8")
+  return ""
 
+
+def _secret_summary(persona):
+  import json
+  raw = getattr(persona.scratch, "case_secret_json", "") or "{}"
+  try:
+    data = json.loads(raw)
+  except (ValueError, TypeError):
+    data = {}
+  parts = []
+  for key in ("knows_facts", "witnessed_events", "lie_reason"):
+    val = data.get(key)
+    if val:
+      parts.append(str(val))
+  return " ".join(parts) or persona.scratch.learned or ""
+
+
+def _case_name_context(persona):
+  return getattr(persona.scratch, "case_name_context", "") or ""
+
+
+def _victim_name(persona):
+  return getattr(persona.scratch, "case_victim_name", "") or "死者"
+
+
+def open_detective_session(persona, topic, question):
+  """Answer detective question; returns dict with answer metadata."""
+  from persona.prompt_template import gpt_structure as gs
+
+  template = _load_stl_prompt("npc_answer_detective.txt")
+  will_lie = getattr(persona.scratch, "will_lie_about", []) or []
+  should_lie = topic in will_lie or (
+    persona.scratch.murder_role == "MURDERER"
+    and topic in ("whereabouts_night", "relationship_with_victim", "alibi"))
+
+  prompt = template.format(
+    npc_name=persona.scratch.name,
+    murder_role=getattr(persona.scratch, "murder_role", "UNRELATED"),
+    secret_summary=_secret_summary(persona),
+    public_brief=getattr(persona.scratch, "case_public_brief", "") or "",
+    name_context=_case_name_context(persona),
+    topic=topic,
+    question=question,
+    will_lie_about=", ".join(will_lie),
+    claimed_location=_parse_secret(persona).get("claimed_location", "home"),
+  )
+  data = gs.chat_json(prompt, caller="npc_answer_detective")
+  claimed = _parse_secret(persona).get("claimed_location", "家里")
+  victim = _victim_name(persona)
+  topic_fallbacks = {
+    "whereabouts_night": (
+      f"案发那晚我主要在{claimed}一带，没往酒吧那边凑。"
+      "具体时间我得想想，但应该没人能把我钉死在案发现场。"
+    ),
+    "relationship_with_victim": (
+      f"我和{victim}只是镇上常见的关系，见面会打招呼，谈不上亲近。"
+      "最近有没有深聊，我得回忆一下。"
+    ),
+    "any_weird_behavior": (
+      "酒吧那阵子人声嘈杂，我注意到一些争吵，但说不清是谁。"
+      "若你要细节，我可以再想想当时谁脸色不对。"
+    ),
+    "alibi": (
+      f"案发前后我人在{claimed}附近，没有单独溜出去很久。"
+      "若你需要，我可以帮你对一下时间线。"
+    ),
+  }
+  if not data.get("answer"):
+    if should_lie:
+      data = {
+        "answer": (
+          f"我案发时一直在{claimed}，离现场远着呢。"
+          "你别盯着我，去问当晚真在场的人吧。"
+        ),
+        "internal_lying": True,
+        "tone": "nervous" if persona.scratch.murder_role == "MURDERER" else "calm",
+      }
+    else:
+      data = {
+        "answer": topic_fallbacks.get(
+          topic,
+          f"关于「{topic}」，我所知有限，但愿意把能想起的细节都告诉你。"
+        ),
+        "internal_lying": False,
+        "tone": "calm",
+      }
+  if should_lie and not data.get("internal_lying"):
+    data["internal_lying"] = True
+  return data
+
+
+def react_to_evidence_session(persona, evidence_id, evidence_description):
+  from persona.prompt_template import gpt_structure as gs
+
+  template = _load_stl_prompt("npc_react_evidence.txt")
+  prompt = template.format(
+    npc_name=persona.scratch.name,
+    murder_role=getattr(persona.scratch, "murder_role", "UNRELATED"),
+    secret_summary=_secret_summary(persona),
+    name_context=_case_name_context(persona),
+    evidence_id=evidence_id,
+    evidence_description=evidence_description,
+  )
+  data = gs.chat_json(prompt, caller="npc_react_evidence")
+  if not data.get("reaction"):
+    data = {
+      "reaction": "我需要时间想想这份证据意味着什么。",
+      "internal_lying": False,
+      "tone": "nervous",
+      "meter_nudge": 0.1,
+    }
+  return data
+
+
+def run_conspire_between(persona_a, persona_b):
+  from persona.prompt_template import gpt_structure as gs
+
+  template = _load_stl_prompt("npc_conspire.txt")
+  prompt = template.format(
+    npc_a=persona_a.scratch.name,
+    role_a=getattr(persona_a.scratch, "murder_role", ""),
+    secret_a=_secret_summary(persona_a)[:200],
+    npc_b=persona_b.scratch.name,
+    role_b=getattr(persona_b.scratch, "murder_role", ""),
+    secret_b=_secret_summary(persona_b)[:200],
+  )
+  data = gs.chat_json(prompt, caller="npc_conspire")
+  if not data.get("lines"):
+    data = {
+      "lines": [
+        [persona_a.scratch.name, "别乱说话。"],
+        [persona_b.scratch.name, "我知道。"],
+      ],
+      "event_summary": "Two suspects whispered.",
+    }
+  return data
+
+
+def _parse_secret(persona):
+  import json
+  try:
+    return json.loads(persona.scratch.case_secret_json or "{}")
+  except (ValueError, TypeError):
+    return {}
 
 
 

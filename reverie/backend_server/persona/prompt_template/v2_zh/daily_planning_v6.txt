@@ -1,0 +1,14 @@
+daily_planning_v6.txt
+
+Variables:
+!<INPUT 0>! -- Commonset
+!<INPUT 1>! -- Lifestyle
+!<INPUT 2>! -- Reverie date time now
+!<INPUT 3>! -- Persona first names
+!<INPUT 4>! -- wake_up_hour
+
+<commentblockmarker>###</commentblockmarker>
+!<INPUT 0>!
+
+总体来看，!<INPUT 1>!
+今天是 !<INPUT 2>!。以下是 !<INPUT 3>! 今日概要计划（含大致时间，如 12:00 吃午饭、19:00–20:00 看电视）。请用中文继续列出：1) !<INPUT 4>! 起床并完成晨间例行, 2)

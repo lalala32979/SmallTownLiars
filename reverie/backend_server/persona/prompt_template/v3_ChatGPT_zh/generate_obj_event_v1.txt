@@ -1,0 +1,15 @@
+generate_obj_event_v1.txt
+
+Variables:
+!<INPUT 0>! -- Object name
+!<INPUT 1>! -- Persona name
+!<INPUT 2>! -- Persona action event description
+!<INPUT 3>! -- Object name
+!<INPUT 4>! -- Object name
+
+<commentblockmarker>###</commentblockmarker>
+任务：描述某人使用某物体时，该物体的状态（中文）。
+
+步骤：
+1. !<INPUT 1>! 正在 !<INPUT 2>! / 使用该物体。
+2. 描述 !<INPUT 3>! 的状态：!<INPUT 4>! 正在

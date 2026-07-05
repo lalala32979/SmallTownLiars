@@ -1,0 +1,12 @@
+summarize_chat_relationship_v2.txt
+
+Variables:
+!<INPUT 0>! -- Statements
+!<INPUT 1>! -- curr persona name
+!<INPUT 2>! -- target_persona.scratch.name
+
+<commentblockmarker>###</commentblockmarker>
+[陈述]
+!<INPUT 0>!
+
+请用中文概括 !<INPUT 1>! 与 !<INPUT 2>! 的关系——他们彼此了解/感受如何？

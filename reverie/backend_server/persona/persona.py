@@ -233,7 +233,18 @@ class Persona:
 
   def open_convo_session(self, convo_mode): 
     open_convo_session(self, convo_mode)
-    
+
+  def detective_qa(self, topic, question):
+    from persona.cognitive_modules.converse import open_detective_session
+    return open_detective_session(self, topic, question)
+
+  def react_to_evidence(self, evidence_id, evidence_description):
+    from persona.cognitive_modules.converse import react_to_evidence_session
+    return react_to_evidence_session(self, evidence_id, evidence_description)
+
+  def conspire_with(self, other_persona):
+    from persona.cognitive_modules.converse import run_conspire_between
+    return run_conspire_between(self, other_persona)
 
 
 
