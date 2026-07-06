@@ -817,12 +817,47 @@ def _record_daily_plan_thought(persona):
     thought_embedding_pair, None)
 
 
-def prebootstrap_personas_at_case_boot(rs):
+def _fast_fallback_bootstrap_all(rs):
+  """Instant local schedules — no bootstrap LLM at detective boot."""
+  import runtime_status
+
+  maze = getattr(rs, "maze", None)
+  if maze is None:
+    raise ValueError("prebootstrap requires rs.maze")
+
+  gt = rs.curr_time
+  runtime_status.log_event("INFO", "快速启动：使用本地日程模板（跳过 bootstrap LLM）")
+
+  for name, persona in rs.personas.items():
+    tile = getattr(rs, "personas_tile", {}).get(name)
+    if tile:
+      persona.scratch.curr_tile = tile
+    if persona.scratch.curr_time is None:
+      persona.scratch.curr_time = gt
+
+    runtime_status.init_persona_started(name)
+    if getattr(persona.scratch, "cognitive_tier", "core") == "simplified":
+      persona.scratch.bootstrap_done = True
+      runtime_status.init_persona_done(name)
+      continue
+
+    data = _bootstrap_fail_safe_data(persona)
+    _apply_bootstrap_schedule(persona, data, maze=maze)
+    persona.scratch.bootstrap_done = True
+    runtime_status.init_persona_done(name)
+
+  runtime_status.finish_init("剧本与居民日程已就绪，可以开始查案")
+
+
+def prebootstrap_personas_at_case_boot(rs, fast=False):
   """
   Generate executable daily schedules during STL boot so NPC loops do not
   repeat bootstrap LLM calls on first move.
   """
   import runtime_status
+  if fast:
+    return _fast_fallback_bootstrap_all(rs)
+
   from persona.prompt_template.run_gpt_prompt import run_gpt_prompt_bootstrap_daily_plan
 
   maze = getattr(rs, "maze", None)
@@ -833,6 +868,9 @@ def prebootstrap_personas_at_case_boot(rs):
   runtime_status.log_event("INFO", "案件注入完成，正在为居民生成可执行日程…")
 
   for name, persona in rs.personas.items():
+    tile = getattr(rs, "personas_tile", {}).get(name)
+    if tile:
+      persona.scratch.curr_tile = tile
     if persona.scratch.curr_time is None:
       persona.scratch.curr_time = gt
 
@@ -1062,7 +1100,7 @@ def _determine_action(persona, maze):
 
   # Finding the target location of the action and creating action-related
   # variables.
-  act_world = maze.access_tile(persona.scratch.curr_tile)["world"]
+  act_world = action_fastpath.safe_access_tile(persona, maze)["world"]
   if bootstrap_loc:
     act_sector = bootstrap_loc["sector"]
     act_arena = bootstrap_loc["arena"]

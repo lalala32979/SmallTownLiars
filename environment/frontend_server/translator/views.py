@@ -7,7 +7,6 @@ import string
 import random
 import json
 from os import listdir
-import os
 
 import datetime
 from django.shortcuts import render, redirect, HttpResponseRedirect
@@ -27,14 +26,19 @@ def _read_active_sim():
   return None
 
 
+def _session_token_from_active():
+  active = _read_active_sim() or {}
+  return str(active.get("session_token") or "")
+
+
 def landing(request):
   return redirect("simulator_launcher")
 
 
 def simulator_launcher(request):
-  mode = request.GET.get("mode", "live")
+  mode = request.GET.get("mode", "detective")
   if mode not in ("live", "detective"):
-    mode = "live"
+    mode = "detective"
   context = {
     "agent_min": sim_manager.MIN_AGENT_COUNT,
     "agent_max": sim_manager.MAX_AGENT_COUNT,
@@ -81,7 +85,7 @@ def simulator_play(request):
 
   agent_count = request.POST.get(
     "agent_count", str(sim_manager.DEFAULT_AGENT_COUNT))
-  game_mode = request.POST.get("game_mode", "live")
+  game_mode = request.POST.get("game_mode", "detective")
   provider, api_key, model_id = _launcher_llm_fields(request)
   try:
     verify = sim_manager.verify_llm_config(provider, api_key, model_id)
@@ -137,16 +141,25 @@ def _load_persona_init_pos(sim_code):
 def _build_persona_ui_context(persona_names):
   persona_name_list = [p[0] for p in persona_names]
   persona_skins = sim_manager.assign_random_skins(persona_name_list)
+  try:
+    pl = _import_persona_locale()
+    label_fn = pl.persona_label
+    labels_map = pl.persona_labels_map(persona_name_list)
+  except (ImportError, OSError, ValueError):
+    label_fn = lambda n: n
+    labels_map = {n: n for n in persona_name_list}
   persona_entries = []
   for p_name, p_os in persona_names:
     persona_entries.append({
       "name": p_name,
+      "display_name": label_fn(p_name),
       "underscore": p_os,
       "skin": persona_skins.get(p_name, p_os),
     })
   return {
     "persona_entries": persona_entries,
     "persona_skins": persona_skins,
+    "persona_labels_json": json.dumps(labels_map, ensure_ascii=False),
     "loaded_skins": sorted(set(persona_skins.values())),
   }
 
@@ -155,6 +168,24 @@ def _project_root():
   # translator/views.py -> .../environment/frontend_server/translator
   return os.path.dirname(os.path.dirname(os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))))
+
+
+def _import_persona_locale():
+  import sys
+  backend = os.path.join(_project_root(), "reverie", "backend_server")
+  if backend not in sys.path:
+    sys.path.insert(0, backend)
+  from game import persona_locale
+  return persona_locale
+
+
+def _import_apply_accuse():
+  import sys
+  backend = os.path.join(_project_root(), "reverie", "backend_server")
+  if backend not in sys.path:
+    sys.path.insert(0, backend)
+  from game.accuse_resolve import apply_accuse
+  return apply_accuse
 
 
 def _scenario_json_path(scenario_id):
@@ -182,7 +213,6 @@ def _case_briefing_ready(sc, page1, page2, sim_code):
 
 
 def _load_sim_case(sim_code):
-  """Load per-session case mirror written by Reverie boot."""
   fallback_id = "night_at_the_bar"
   fallback = {
     "title": "昨夜的酒吧",
@@ -207,7 +237,11 @@ def _load_sim_case(sim_code):
         return json.load(infile)
     except (OSError, ValueError, json.JSONDecodeError):
       pass
-  preset_path = _scenario_json_path(fallback_id)
+  active = _read_active_sim()
+  scenario_id = (active or {}).get("scenario_id", "random")
+  if scenario_id in ("random", "dynamic"):
+    return fallback
+  preset_path = _scenario_json_path(fallback_id if scenario_id == fallback_id else scenario_id)
   if os.path.isfile(preset_path):
     try:
       with open(preset_path, encoding="utf-8") as infile:
@@ -217,23 +251,60 @@ def _load_sim_case(sim_code):
   return fallback
 
 
+def _load_scenario_pools():
+  pools_path = os.path.join(
+    _project_root(), "reverie", "backend_server", "game", "scenario_pools.json")
+  try:
+    if os.path.isfile(pools_path):
+      with open(pools_path, encoding="utf-8") as infile:
+        return json.load(infile)
+  except (OSError, ValueError, json.JSONDecodeError):
+    pass
+  return {}
+
+
+def _import_location_locale():
+  import sys
+  backend = os.path.join(_project_root(), "reverie", "backend_server")
+  if backend not in sys.path:
+    sys.path.insert(0, backend)
+  from game import location_locale
+  return location_locale
+
+
 def _location_label_from_pools(location_id):
   search_short = "搜现场"
   label = location_id
   try:
-    pools_path = os.path.join(
-      _project_root(), "reverie", "backend_server", "game", "scenario_pools.json")
-    if os.path.isfile(pools_path):
-      with open(pools_path, encoding="utf-8") as infile:
-        pools = json.load(infile)
-      for entry in pools.get("locations", []):
+    loc = _import_location_locale()
+    label = loc.location_label(location_id)
+    search_short = loc.location_search_short(location_id)
+  except (ImportError, OSError, ValueError):
+    try:
+      for entry in _load_scenario_pools().get("locations", []):
         if entry.get("id") == location_id:
           label = entry.get("label", location_id)
           search_short = entry.get("search_button_short", search_short)
           break
-  except (OSError, ValueError, json.JSONDecodeError):
-    pass
+    except (OSError, ValueError, json.JSONDecodeError):
+      pass
   return label, search_short
+
+
+def _import_search_scene():
+  import sys
+  backend = os.path.join(_project_root(), "reverie", "backend_server")
+  if backend not in sys.path:
+    sys.path.insert(0, backend)
+  from game import search_scene
+  return search_scene
+
+
+def _search_locations_from_pools(murder_location=""):
+  try:
+    return _import_search_scene().search_location_options(murder_location)
+  except (ImportError, OSError, ValueError):
+    return []
 
 
 def _briefing_copy_path(name):
@@ -291,6 +362,11 @@ def _format_briefing_page1(sc):
     "location_label": loc_label,
     "murder_time": sc.get("murder_time", "近日夜间"),
   }
+  try:
+    pl = _import_persona_locale()
+    fields["victim"] = pl.persona_label(fields["victim"])
+  except (ImportError, OSError, ValueError):
+    pass
   p1_path = _briefing_copy_path("briefing_page1.txt")
   if os.path.isfile(p1_path):
     try:
@@ -328,6 +404,7 @@ def _detective_case_context(sim_code):
     "murder_time": sc.get("murder_time", ""),
     "search_location_id": loc,
     "search_button_label": search_short,
+    "search_locations": _search_locations_from_pools(loc),
   }
 
 
@@ -350,8 +427,15 @@ def _detective_accusation_context(sim_code=None):
   }
   if not sc:
     return fallback
+  victim = sc.get("victim", fallback["accusation_victim"])
+  victim_label = victim
+  try:
+    victim_label = _import_persona_locale().persona_label(victim)
+  except (ImportError, OSError, ValueError):
+    pass
   return {
-    "accusation_victim": sc.get("victim", fallback["accusation_victim"]),
+    "accusation_victim": victim,
+    "accusation_victim_label": victim_label,
     "motive_options": sc.get("motive_options", fallback["motive_options"]),
     "method_options": sc.get("method_options", fallback["method_options"]),
   }
@@ -390,7 +474,8 @@ def home(request):
              "persona_names": persona_names,
              **_build_persona_ui_context(persona_names),
              "persona_init_pos": persona_init_pos,
-             "mode": "simulate"}
+             "mode": "simulate",
+             "session_token": _session_token_from_active()}
   template = "home/home.html"
   return render(request, template, context)
 
@@ -401,22 +486,7 @@ def path_tester(request):
   return render(request, template, context)
 
 
-def process_environment(request): 
-  """
-  <FRONTEND to BACKEND> 
-  This sends the frontend visual world information to the backend server. 
-  It does this by writing the current environment representation to 
-  "storage/environment.json" file. 
-
-  ARGS:
-    request: Django request
-  RETURNS: 
-    HttpResponse: string confirmation message. 
-  """
-  # f_curr_sim_code = "temp_storage/curr_sim_code.json"
-  # with open(f_curr_sim_code) as json_file:  
-  #   sim_code = json.load(json_file)["sim_code"]
-
+def process_environment(request):
   data = json.loads(request.body)
   step = data["step"]
   sim_code = data["sim_code"]
@@ -428,44 +498,22 @@ def process_environment(request):
   return HttpResponse("received")
 
 
-def update_environment(request): 
-  """
-  <BACKEND to FRONTEND> 
-  This sends the backend computation of the persona behavior to the frontend
-  visual server. 
-  It does this by reading the new movement information from 
-  "storage/movement.json" file.
-
-  ARGS:
-    request: Django request
-  RETURNS: 
-    HttpResponse
-  """
-  def _read_init():
-    path = "temp_storage/init_progress.json"
-    if os.path.isfile(path):
-      try:
-        with open(path, encoding="utf-8") as infile:
-          return json.load(infile)
-      except (ValueError, OSError):
-        pass
-    return None
-
+def update_environment(request):
   data = json.loads(request.body)
   step = data["step"]
   sim_code = data["sim_code"]
 
   response_data = {"<step>": -1}
   if (check_if_file_exists(f"storage/{sim_code}/movement/{step}.json")):
-    with open(f"storage/{sim_code}/movement/{step}.json") as json_file: 
+    with open(f"storage/{sim_code}/movement/{step}.json") as json_file:
       response_data = json.load(json_file)
       response_data["<step>"] = step
     if step == 0:
-      init_payload = _read_init()
+      init_payload = _read_init_progress()
       if init_payload:
         response_data["init"] = init_payload
   elif step == 0:
-    init_payload = _read_init()
+    init_payload = _read_init_progress()
     if init_payload:
       response_data["init"] = init_payload
 
@@ -484,14 +532,7 @@ def _read_init_progress():
 
 
 def process_environment_live(request):
-  """
-  <FRONTEND to BACKEND> per-NPC independent rendering mode.
-
-  The map page periodically posts a snapshot of every sprite's current tile
-  position. We store it as a single environment_live.json; each backend NPC
-  loop reads its own entry to sync the maze. This is pure state (not a queue),
-  so there is no per-step file and no global barrier.
-  """
+  """前端上报各 sprite 位置，写入 environment_live.json。"""
   data = json.loads(request.body)
   sim_code = data["sim_code"]
   environment = data["environment"]
@@ -506,15 +547,7 @@ def process_environment_live(request):
 
 
 def update_environment_live(request):
-  """
-  <BACKEND to FRONTEND> per-NPC independent rendering mode.
-
-  Aggregates every storage/{sim}/movement_live/{name}.json into a single
-  response keyed by persona name. Each entry carries a monotonic <seq>; the
-  frontend animates a sprite only when its seq advances, so each NPC moves on
-  its own timeline with no shared step. <_clock.json> supplies the game-time
-  HUD and init progress is attached for the loading panel.
-  """
+  """聚合 movement_live/*.json 供前端按 NPC 独立渲染。"""
   data = json.loads(request.body)
   sim_code = data["sim_code"]
 
@@ -547,10 +580,7 @@ def update_environment_live(request):
 
 
 def simulator_status(request):
-  """
-  Serves the runtime status written by the reverie backend into temp_storage:
-  curated server log + LLM usage stats. Polled by the map page's left panel.
-  """
+  """返回 temp_storage 中的运行日志与 LLM 统计。"""
   def _read_json(path, fallback):
     if os.path.isfile(path):
       try:
@@ -595,7 +625,7 @@ def simulator_status(request):
 
 
 def simulator_persona_detail(request):
-  """Per-NPC trace: decision state, LLM calls, persona-scoped events."""
+  """单 NPC 决策/LLM 调用 trace。"""
   name = (request.GET.get("name") or "").strip()
   if not name:
     return JsonResponse({"ok": False, "message": "缺少 name 参数"}, status=400)
@@ -630,16 +660,7 @@ def simulator_persona_detail(request):
   })
 
 
-def path_tester_update(request): 
-  """
-  Processing the path and saving it to path_tester_env.json temp storage for 
-  conducting the path tester. 
-
-  ARGS:
-    request: Django request
-  RETURNS: 
-    HttpResponse: string confirmation message. 
-  """
+def path_tester_update(request):
   data = json.loads(request.body)
   camera = data["camera"]
 
@@ -659,20 +680,7 @@ def detective_start(request):
 
 
 def detective_replay(request):
-  """One-click new detective game (same agent count / scenario as last session)."""
-  active = _read_active_sim() or {}
-  agent_count = active.get("agent_count", sim_manager.DEFAULT_AGENT_COUNT)
-  scenario_id = active.get("scenario_id", "random")
-  try:
-    sim_manager.reset_detective_session(agent_count, scenario_id)
-    return redirect("detective_play")
-  except ValueError as exc:
-    return redirect("/simulator/?mode=detective&error=" + urlquote(str(exc)))
-  except OSError as exc:
-    msg = "无法重置 live_session，请先运行 stop_all.bat 关闭旧进程后再试：" + str(exc)
-    return redirect("/simulator/?mode=detective&error=" + urlquote(msg))
-  except Exception as exc:
-    return redirect("/simulator/?mode=detective&error=" + urlquote(str(exc)))
+  return redirect("/simulator/?mode=detective")
 
 
 def detective_play(request):
@@ -712,6 +720,7 @@ def detective_play(request):
       **_detective_briefing_pages(sim_code),
       "persona_init_pos": persona_init_pos,
       "mode": "detective",
+      "session_token": _session_token_from_active(),
     }
     return render(request, "home/home.html", context)
   except Exception as exc:
@@ -795,7 +804,6 @@ def api_detective_action(request):
   import stl_client
   payload = {k: v for k, v in body.items()
              if k not in ("sim_code", "cmd_type", "action")}
-  import stl_client
   timeout = 120.0 if cmd_type == "search_location" else 90.0
   resp = stl_client.call_reverie(sim_code, cmd_type, payload, timeout=timeout)
   return JsonResponse(resp)
@@ -810,8 +818,44 @@ def api_detective_accuse(request):
     return JsonResponse({"ok": False, "error": "invalid json"}, status=400)
   sim_code = body.get("sim_code") or _active_sim_code()
   import stl_client
-  resp = stl_client.call_reverie(sim_code, "accuse", body, timeout=120.0)
-  return JsonResponse(resp)
+
+  case = _load_sim_case(sim_code)
+  state = stl_client.read_state(sim_code)
+  if state.get("game_over"):
+    return JsonResponse({"ok": False, "error": "游戏已结束"})
+
+  try:
+    apply_accuse = _import_apply_accuse()
+    result, new_state = apply_accuse(case, state, body)
+  except ValueError as exc:
+    return JsonResponse({"ok": False, "error": str(exc)})
+  except Exception as exc:
+    return JsonResponse({"ok": False, "error": str(exc)})
+
+  state_path = stl_client._sim_path(sim_code, "stl_outbox", "_state.json")
+  merged = dict(state)
+  merged.update(new_state)
+  stl_client._atomic_write_json(state_path, merged)
+
+  sync_body = {
+    "state_patch": {
+      "accuse_attempts": merged.get("accuse_attempts"),
+      "accuse_history": merged.get("accuse_history"),
+      "game_over": merged.get("game_over"),
+      "accused_finalized": merged.get("accused_finalized"),
+      "accuse_attempts_max": merged.get("accuse_attempts_max"),
+      "accuse_attempts_left": merged.get("accuse_attempts_left"),
+    },
+  }
+  if merged.get("game_over"):
+    sync_body["game_phase"] = "END"
+  stl_client.write_inbox(sim_code, "accuse_state_sync", sync_body)
+
+  return JsonResponse({
+    "ok": True,
+    "cmd_type": "accuse",
+    "payload": result,
+  })
 
 
 def api_detective_events(request):
@@ -820,12 +864,5 @@ def api_detective_events(request):
   import stl_client
   events = stl_client.read_events(sim_code, since_line=since)
   return JsonResponse({"ok": True, "events": events, "sim_code": sim_code})
-
-
-
-
-
-
-
 
 

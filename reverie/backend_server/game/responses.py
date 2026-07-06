@@ -1,6 +1,4 @@
-"""
-Unified STL outbox writer — sole exit for command responses.
-"""
+"""outbox 响应写入。"""
 import json
 import os
 from typing import Any, Dict, Optional

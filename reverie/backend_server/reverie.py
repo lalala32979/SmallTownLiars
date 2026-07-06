@@ -155,6 +155,7 @@ class ReverieServer:
 
       self.personas[persona_name] = curr_persona
       self.personas_tile[persona_name] = (p_x, p_y)
+      curr_persona.scratch.curr_tile = (p_x, p_y)
       self.maze.tiles[p_y][p_x]["events"].add(curr_persona.scratch
                                               .get_curr_event_and_desc())
 
@@ -637,6 +638,7 @@ class ReverieServer:
       curr_persona = Persona(persona_name, persona_folder)
       self.personas[persona_name] = curr_persona
       self.personas_tile[persona_name] = (p_x, p_y)
+      curr_persona.scratch.curr_tile = (p_x, p_y)
       self.maze.add_event_from_tile(
         curr_persona.scratch.get_curr_event_and_desc(), (p_x, p_y))
 

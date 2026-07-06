@@ -7,7 +7,7 @@ if BACKEND not in sys.path:
 
 from game.evidence import EvidenceBoard, evidence_log_for_state, handle_search_location
 from game.models import CaseScenario, DetectiveState, PhysicalEvidence
-from game.search_scene import generate_search_scene, location_search_label
+from game.search_scene import generate_search_scene, location_search_label, search_location_options
 
 
 class _Rs:
@@ -110,3 +110,17 @@ def test_generate_search_scene_fallback():
 
 def test_location_search_label():
   assert location_search_label("The Rose and Crown Pub") == "搜酒吧"
+
+
+def test_search_location_options_marks_murder_site():
+  opts = search_location_options("The Rose and Crown Pub")
+  assert len(opts) >= 5
+  murder = next(o for o in opts if o["id"] == "The Rose and Crown Pub")
+  assert "案发地" in murder["display_label"]
+
+
+def test_location_locale_translates_address():
+  from game.location_locale import location_label, translate_address
+  assert location_label("The Rose and Crown Pub") == "玫瑰与皇冠酒吧"
+  assert "霍布斯" in translate_address("the_ville:Hobbs Cafe:cafe:cooking area")
+  assert "莫雷诺" in translate_address("the_ville:Moreno family's house:kitchen")

@@ -30,6 +30,7 @@
 | 物证 | ≥2 条关键物证逻辑上指向 murderer；description 非空且与现场相符 |
 | 标题 | 若 title 仅为「{地点}谜案」无修饰，记入 issues，可用 fixed_fields 改 title |
 | 人名 | 玩家字段应中文译名；若 briefing 大量英文全名而无一处中文，记入 issues 并 fixed_fields 修正 |
+| 物证人名 | physical_evidence.description 出现 F.L./R.P. 等缩写或英文全名 → issues + fixed_fields 改为中文全名 |
 | one_liner | 是否把某人定为凶手；是否仅 30–60 字信息量合理 |
 
 ## fixed_fields 使用

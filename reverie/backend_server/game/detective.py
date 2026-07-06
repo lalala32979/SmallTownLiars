@@ -1,13 +1,10 @@
-"""
-Detective state helpers on Reverie side.
-"""
+"""侦探时段推进。"""
 from __future__ import annotations
 
 PHASES = ["morning", "afternoon", "night"]
 
 
 def advance_phase(ds) -> bool:
-  """Advance day/phase; return True if entered ACCUSATION."""
   idx = PHASES.index(ds.phase) if ds.phase in PHASES else 0
   if idx + 1 < len(PHASES):
     ds.phase = PHASES[idx + 1]

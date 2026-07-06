@@ -1,11 +1,14 @@
-"""
-LLM-powered crime-scene search narration.
-"""
+"""搜查场景叙事（LLM + 规则 fallback）。"""
 from __future__ import annotations
 
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from game.location_locale import (
+  location_label as _location_label,
+  location_search_short as location_search_label,
+)
 
 _PROMPT_DIR = Path(__file__).resolve().parent / "prompts"
 
@@ -16,32 +19,35 @@ _PHASE_ZH = {
 }
 
 
-def _location_label(location_id: str) -> str:
+def search_location_options(murder_location: str = "") -> List[Dict[str, str]]:
+  murder = (murder_location or "").strip().lower()
+  out: List[Dict[str, str]] = []
   try:
     pools_path = Path(__file__).resolve().parent / "scenario_pools.json"
     if pools_path.is_file():
       with open(pools_path, encoding="utf-8") as infile:
         pools = json.load(infile)
       for entry in pools.get("locations", []):
-        if entry.get("id", "").lower() == location_id.lower():
-          return entry.get("label", location_id)
+        lid = (entry.get("id") or "").strip()
+        if not lid:
+          continue
+        label = _location_label(lid)
+        display = f"{label}（案发地）" if lid.lower() == murder else label
+        out.append({
+          "id": lid,
+          "label": label,
+          "display_label": display,
+        })
   except (OSError, ValueError, json.JSONDecodeError):
     pass
-  return location_id
-
-
-def location_search_label(location_id: str) -> str:
-  try:
-    pools_path = Path(__file__).resolve().parent / "scenario_pools.json"
-    if pools_path.is_file():
-      with open(pools_path, encoding="utf-8") as infile:
-        pools = json.load(infile)
-      for entry in pools.get("locations", []):
-        if entry.get("id", "").lower() == location_id.lower():
-          return entry.get("search_button_short", "搜现场")
-  except (OSError, ValueError, json.JSONDecodeError):
-    pass
-  return "搜现场"
+  if not out and murder_location:
+    loc_label = _location_label(murder_location)
+    out.append({
+      "id": murder_location,
+      "label": loc_label,
+      "display_label": loc_label,
+    })
+  return out
 
 
 def _fallback_narrative(
@@ -94,7 +100,6 @@ def generate_search_scene(
     already_found_at_location: Optional[List[str]] = None,
     empty_hint: str = "",
 ) -> Dict[str, Any]:
-  """Return scene_narrative + per-evidence discovery lines."""
   newly_found = newly_found or []
   already_found_at_location = already_found_at_location or []
   location_label = _location_label(location_id)

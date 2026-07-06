@@ -172,6 +172,9 @@
 	  if (overlay) overlay.classList.add("hidden");
 	  var area = document.querySelector(".sim-map-area");
 	  if (area) area.classList.remove("map-hidden");
+	  if (window.dismissPanelLocks) {
+	    window.dismissPanelLocks();
+	  }
 	  if (gameScene && gameScene.input) {
 	    gameScene.input.enabled = true;
 	  }

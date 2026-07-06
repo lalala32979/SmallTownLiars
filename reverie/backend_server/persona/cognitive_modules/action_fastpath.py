@@ -17,6 +17,32 @@ def parse_living_area(living_area):
   return "", "", ""
 
 
+def effective_curr_tile(persona, tile_override=None):
+  """Best available map tile for persona (scratch or explicit override)."""
+  if tile_override:
+    return tuple(tile_override[:2])
+  t = getattr(getattr(persona, "scratch", None), "curr_tile", None)
+  if t:
+    return tuple(t[:2])
+  return None
+
+
+def safe_access_tile(persona, maze, tile_override=None):
+  """
+  maze.access_tile wrapper — scratch.curr_tile may be unset before first move.
+  Falls back to living_area world when no tile is known yet.
+  """
+  tile = effective_curr_tile(persona, tile_override)
+  if tile:
+    return maze.access_tile(tile)
+  world, sector, arena = parse_living_area(
+    getattr(persona.scratch, "living_area", ""))
+  if world:
+    return {"world": world, "sector": sector, "arena": arena}
+  raise ValueError(
+    f"{getattr(persona.scratch, 'name', 'persona')} has no curr_tile or living_area")
+
+
 def filter_accessible_sectors(persona, act_world):
   accessible = persona.s_mem.get_str_accessible_sectors(act_world)
   sectors = []
@@ -48,7 +74,7 @@ def filter_accessible_arenas(persona, act_world, sector):
 
 def resolve_action_location(persona, maze, sector, arena, game_object):
   """Validate LLM-picked location against spatial memory; fall back safely."""
-  act_world = maze.access_tile(persona.scratch.curr_tile)["world"]
+  act_world = safe_access_tile(persona, maze)["world"]
   sectors = filter_accessible_sectors(persona, act_world)
   home_sector = persona.scratch.living_area.split(":")[1] if ":" in persona.scratch.living_area else ""
 
@@ -72,7 +98,7 @@ def resolve_action_location(persona, maze, sector, arena, game_object):
 
 
 def default_home_location(persona, maze):
-  act_world = maze.access_tile(persona.scratch.curr_tile)["world"]
+  act_world = safe_access_tile(persona, maze)["world"]
   _, home_sector, home_arena = parse_living_area(persona.scratch.living_area)
   sector = home_sector
   sectors = filter_accessible_sectors(persona, act_world)

@@ -11,6 +11,7 @@ from game.search_scene import (
   _location_label,
   generate_search_scene,
 )
+from game.persona_locale import localize_evidence_item
 
 
 class EvidenceBoard:
@@ -109,7 +110,7 @@ class EvidenceBoard:
 
 
 def _journal_entry_for(ds, item: dict, *, location_label: str, found_at: str) -> dict:
-  return {
+  return localize_evidence_item({
     "evidence_id": item["evidence_id"],
     "description": item.get("description", ""),
     "location": item.get("location", ""),
@@ -118,7 +119,7 @@ def _journal_entry_for(ds, item: dict, *, location_label: str, found_at: str) ->
     "points_to_npc": item.get("points_to_npc"),
     "discovery_line": item.get("discovery_line", ""),
     "found_at": found_at,
-  }
+  })
 
 
 def _append_journal(ds, entry: dict) -> None:
@@ -154,7 +155,7 @@ def evidence_log_for_state(rs) -> List[Dict[str, Any]]:
       if row:
         out.append(row)
       continue
-    out.append({
+    out.append(localize_evidence_item({
       "evidence_id": eid,
       "description": pe.description,
       "location": pe.location,
@@ -163,7 +164,7 @@ def evidence_log_for_state(rs) -> List[Dict[str, Any]]:
       "points_to_npc": pe.points_to_npc,
       "discovery_line": row.get("discovery_line", ""),
       "found_at": row.get("found_at", ""),
-    })
+    }))
   return out
 
 
@@ -250,8 +251,9 @@ def handle_search_location(rs, cmd: dict) -> dict:
   return {
     "location": result["location"],
     "location_label": location_label,
-    "newly_found": result["newly_found"],
-    "known_at_location": result.get("known_at_location", []),
+    "newly_found": [localize_evidence_item(i) for i in result["newly_found"]],
+    "known_at_location": [
+      localize_evidence_item(i) for i in result.get("known_at_location", [])],
     "remaining_hint": result["remaining_hint"],
     "scene_narrative": scene.get("scene_narrative", ""),
     "evidence_count": len(ds.found_evidence_ids),

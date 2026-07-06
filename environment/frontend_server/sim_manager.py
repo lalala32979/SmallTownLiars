@@ -243,7 +243,7 @@ CHARACTERS_DIR = os.path.join(
   settings.BASE_DIR, "static_dirs", "assets", "characters")
 
 
-def reset_runtime_status_files(message="等待新游戏…"):
+def reset_runtime_status_files(message="等待新游戏…", session_token=""):
   """
   Zero out LLM stats / server log / init progress on disk so the map page
   shows a fresh panel as soon as the user clicks Start Game.
@@ -290,6 +290,8 @@ def reset_runtime_status_files(message="等待新游戏…"):
       "in_progress": [],
       "llm_done": 0,
       "llm_total": 0,
+      "session_token": session_token or "",
+      "interview_ready": False,
     },
     "sim_debug.json": {
       "status": "idle",
@@ -680,9 +682,9 @@ def reset_live_session(agent_count):
   if os.path.isfile(env_live_path):
     os.remove(env_live_path)
 
-  reset_runtime_status_files("正在初始化，等待后端…")
-
   session_token = str(time.time())
+  reset_runtime_status_files(
+    "正在初始化，等待后端…", session_token=session_token)
 
   payload = {
     "sim_code": live_code,

@@ -101,6 +101,34 @@ def test_narrative_quality_catches_short_briefing():
   assert any("too short" in i for i in issues)
 
 
+def test_default_briefing_varies_by_seed():
+  pools = sr.load_pools()
+  a = sr.roll_axes(pools, PERSONAS, "brief_a")
+  b = sr.roll_axes(pools, PERSONAS, "brief_b")
+  story_a = sr.default_briefing_story(a)
+  story_b = sr.default_briefing_story(b)
+  assert story_a != story_b
+  assert not sr.is_skeleton_briefing(story_a)
+
+
+def test_is_skeleton_briefing_detects_old_template():
+  old = (
+    "Day-1, 22:15，玫瑰与皇冠酒吧的灯火在雨后的街道上摇曳。"
+    "喧闹声像被掐断。酒吧与咖啡馆里只剩下压低的耳语。"
+    "你作为外来侦探踏入小镇时，他们愿意开口，却未必说实话。")
+  assert sr.is_skeleton_briefing(old)
+
+
+def test_narrative_quality_catches_initials_in_evidence():
+  pools = sr.load_pools()
+  roll = sr.roll_axes(pools, PERSONAS, "init_ev")
+  case = sr.build_skeleton(roll, "test_sim", pools)
+  case.physical_evidence[0].description = (
+    "草稿写着听见F.L.和R.P.吵架")
+  issues = sr.narrative_quality_issues(case, PERSONAS)
+  assert any("abbreviated" in i for i in issues)
+
+
 def test_narrative_quality_catches_murderer_in_one_liner():
   pools = sr.load_pools()
   roll = sr.roll_axes(pools, PERSONAS, "spoiler1")
