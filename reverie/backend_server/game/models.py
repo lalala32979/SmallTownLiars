@@ -1,6 +1,4 @@
-"""
-STL data models — strict v2.1 field names.
-"""
+"""STL 数据模型。"""
 from __future__ import annotations
 
 import hashlib
@@ -117,6 +115,7 @@ class DetectiveState:
   accused_finalized: bool = False
   accuse_attempts: int = 0
   accuse_history: List[Dict[str, Any]] = field(default_factory=list)
+  interview_log: List[Dict[str, Any]] = field(default_factory=list)
   game_over: bool = False
   day: int = 1
   phase: str = "morning"
@@ -137,6 +136,7 @@ class DetectiveState:
     allowed = {
       "tile", "found_evidence_ids", "evidence_journal", "bugged_locations",
       "pressed_npcs", "accused_finalized", "accuse_attempts", "accuse_history",
+      "interview_log",
       "game_over", "day", "phase", "timeout",
     }
     extra = set(data.keys()) - allowed - {"game_day"}
@@ -152,6 +152,7 @@ class DetectiveState:
       accused_finalized=bool(data.get("accused_finalized", False)),
       accuse_attempts=int(data.get("accuse_attempts", 0)),
       accuse_history=list(data.get("accuse_history") or []),
+      interview_log=list(data.get("interview_log") or []),
       game_over=bool(data.get("game_over", False)),
       day=int(data.get("day", 1)),
       phase=str(data.get("phase", "morning")),

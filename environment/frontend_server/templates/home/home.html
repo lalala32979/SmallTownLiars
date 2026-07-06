@@ -1277,6 +1277,41 @@
     gap: 8px;
   }
 
+  .stl-search-block {
+    flex: 1 1 100%;
+    display: flex;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .stl-search-select {
+    flex: 1;
+    min-width: 0;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid #4a4460;
+    background: #1e1e28;
+    color: #f0f0f4;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .stl-search-select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .stl-search-btn {
+    flex: 0 0 auto;
+    min-width: 72px;
+  }
+
+  .detective-actions .detective-btn-secondary-row {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 88px;
+  }
+
   .detective-btn {
     flex: 1 1 calc(33% - 8px);
     min-width: 88px;
@@ -1546,6 +1581,178 @@
     border-color: #6a5898;
   }
 
+  .stl-interview-card-wide {
+    width: min(820px, 100%);
+  }
+
+  .stl-interview-body {
+    display: flex;
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  .stl-interview-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .stl-interview-history-panel {
+    width: 260px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 180px;
+    max-height: 52vh;
+    border-left: 1px solid #333340;
+    padding-left: 14px;
+  }
+
+  .stl-interview-history-title {
+    font-size: 12px;
+    font-weight: 600;
+    color: #888898;
+    margin-bottom: 8px;
+    letter-spacing: 0.04em;
+  }
+
+  .stl-interview-history-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 2px;
+  }
+
+  .stl-interview-history-list::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  .stl-interview-history-list::-webkit-scrollbar-thumb {
+    background: #3a3a48;
+    border-radius: 3px;
+  }
+
+  .stl-chat-bubble {
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+
+  .stl-chat-bubble.detective {
+    background: #2a2838;
+    border: 1px solid #4a4460;
+    color: #c8c8d8;
+  }
+
+  .stl-chat-bubble.npc {
+    background: #22222c;
+    border: 1px solid #353545;
+    color: #d8d8e8;
+  }
+
+  .stl-chat-bubble-meta {
+    font-size: 10px;
+    color: #6a6a78;
+    margin-bottom: 4px;
+  }
+
+  .stl-chat-bubble-tone {
+    display: block;
+    margin-top: 4px;
+    font-size: 10px;
+    color: #888898;
+    font-style: italic;
+  }
+
+  .stl-chat-empty {
+    color: #6a6a78;
+    font-size: 12px;
+    font-style: italic;
+    padding: 8px 0;
+  }
+
+  .stl-panel-tabs {
+    display: flex;
+    gap: 0;
+    border-bottom: 1px solid #353545;
+    margin-bottom: 12px;
+  }
+
+  .stl-panel-tab {
+    flex: 1;
+    padding: 8px 12px;
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: #7a7a8a;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .stl-panel-tab:hover {
+    color: #b8b8c4;
+  }
+
+  .stl-panel-tab.active {
+    color: #e8e8f0;
+    border-bottom-color: #6a5898;
+  }
+
+  .stl-panel-tab-pane {
+    display: none;
+  }
+
+  .stl-panel-tab-pane.active {
+    display: block;
+  }
+
+  .stl-history-scroll {
+    max-height: 42vh;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+
+  .stl-history-entry {
+    margin-bottom: 10px;
+    padding: 10px 12px;
+    background: #1e1e28;
+    border: 1px solid #353545;
+    border-radius: 8px;
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  .stl-history-entry-head {
+    font-size: 11px;
+    color: #9a8ab8;
+    margin-bottom: 6px;
+  }
+
+  .stl-history-entry.detective .stl-history-entry-head {
+    color: #6a8ab8;
+  }
+
+  .stl-history-entry-body {
+    color: #d0d0dc;
+  }
+
+  @media (max-width: 640px) {
+    .stl-interview-body {
+      flex-direction: column;
+    }
+    .stl-interview-history-panel {
+      width: 100%;
+      border-left: none;
+      border-top: 1px solid #333340;
+      padding-left: 0;
+      padding-top: 12px;
+      max-height: 28vh;
+    }
+  }
+
   .stl-accuse-form label {
     display: block;
     margin-bottom: 14px;
@@ -1676,7 +1883,8 @@
     white-space: pre-wrap;
   }
 
-  .detective-actions.disabled .detective-btn {
+  .detective-actions.disabled .detective-btn,
+  .detective-actions.disabled .stl-search-select {
     opacity: 0.45;
     pointer-events: none;
   }
@@ -1901,9 +2109,18 @@
         <div id="stl-case-brief" class="detective-case-brief">{{ case_one_liner|default:"案情同步中…" }}</div>
         <div id="stl-hud-meta" class="detective-hud-meta">案件状态同步中…</div>
         <div class="detective-actions">
-          <button type="button" class="detective-btn detective-btn-primary" id="stl-search" data-location-id="{{ search_location_id|default:'The Rose and Crown Pub' }}">{{ search_button_label|default:"搜现场" }}</button>
-          <button type="button" class="detective-btn" id="stl-notebook">线索本 <span id="stl-notebook-count">0</span></button>
-          <button type="button" class="detective-btn detective-btn-danger" id="stl-accuse">指认凶手</button>
+          <div class="stl-search-block">
+            <select id="stl-search-location" class="stl-search-select" aria-label="搜查地点">
+              {% for loc in search_locations %}
+              <option value="{{ loc.id }}"{% if loc.id == search_location_id %} selected{% endif %}>{{ loc.display_label }}</option>
+              {% empty %}
+              <option value="{{ search_location_id|default:'The Rose and Crown Pub' }}" selected>{{ murder_location_label|default:"案发地点" }}</option>
+              {% endfor %}
+            </select>
+            <button type="button" class="detective-btn detective-btn-primary stl-search-btn" id="stl-search">搜查</button>
+          </div>
+          <button type="button" class="detective-btn detective-btn-secondary-row" id="stl-notebook">线索本 <span id="stl-notebook-count">0</span></button>
+          <button type="button" class="detective-btn detective-btn-danger detective-btn-secondary-row" id="stl-accuse">指认凶手</button>
         </div>
       </div>
       {% endif %}
@@ -1923,10 +2140,10 @@
       <div class="resident-card resident-card-clickable{% if mode == 'detective' and entry.name == accusation_victim %} resident-dead{% endif %}" data-persona-name="{{ entry.name }}" role="button" tabindex="0">
         <div class="resident-card-head">
           {% with 'assets/characters/profile/'|add:entry.skin|add:'.png' as avatar_static %}
-          <img class="resident-avatar" src="{% static avatar_static %}" alt="{{ entry.name }}">
+          <img class="resident-avatar" src="{% static avatar_static %}" alt="{{ entry.display_name|default:entry.name }}">
           {% endwith %}
           <div>
-            <h3 class="resident-name">{{ entry.name }}</h3>
+            <h3 class="resident-name">{{ entry.display_name|default:entry.name }}</h3>
           </div>
         </div>
         <div class="resident-field">
@@ -1981,17 +2198,27 @@
 
 <div id="stl-interview-modal" class="stl-interview-modal hidden" aria-hidden="true">
   <div class="stl-interview-backdrop" data-stl-interview-close></div>
-  <div class="stl-interview-card" role="dialog" aria-labelledby="stl-interview-title">
+  <div class="stl-interview-card stl-interview-card-wide" role="dialog" aria-labelledby="stl-interview-title">
     <div class="stl-interview-header">
       <h3 id="stl-interview-title">询问居民</h3>
       <button type="button" class="stl-interview-close" id="stl-interview-close-btn" aria-label="关闭">×</button>
     </div>
-    <div id="stl-interview-greeting" class="stl-interview-greeting">正在接触对方…</div>
-    <div id="stl-interview-topics" class="stl-interview-topics"></div>
-    <div id="stl-interview-answer" class="stl-interview-answer empty">选择上方话题，或在下方写下你想问的话。</div>
-    <div class="stl-interview-custom">
-      <textarea id="stl-interview-question" rows="2" placeholder="或直接写下你想问的话…"></textarea>
-      <button type="button" class="detective-btn detective-btn-primary" id="stl-interview-ask-custom">追问</button>
+    <div class="stl-interview-body">
+      <div class="stl-interview-main">
+        <div id="stl-interview-greeting" class="stl-interview-greeting">正在接触对方…</div>
+        <div id="stl-interview-topics" class="stl-interview-topics"></div>
+        <div id="stl-interview-answer" class="stl-interview-answer empty">选择上方话题，或在下方写下你想问的话。</div>
+        <div class="stl-interview-custom">
+          <textarea id="stl-interview-question" rows="2" placeholder="或直接写下你想问的话…"></textarea>
+          <button type="button" class="detective-btn detective-btn-primary" id="stl-interview-ask-custom">追问</button>
+        </div>
+      </div>
+      <div class="stl-interview-history-panel">
+        <div class="stl-interview-history-title">对话记录</div>
+        <div id="stl-interview-history" class="stl-interview-history-list">
+          <div class="stl-chat-empty">尚无对话</div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -2004,8 +2231,17 @@
       <button type="button" class="stl-interview-close" id="stl-search-close-btn" aria-label="关闭">×</button>
     </div>
     <p id="stl-search-narrative" class="stl-search-narrative">正在搜查…</p>
-    <ul id="stl-search-evidence" class="stl-search-evidence-list"></ul>
-    <p id="stl-search-footnote" class="stl-search-footnote"></p>
+    <div class="stl-panel-tabs" id="stl-search-tabs">
+      <button type="button" class="stl-panel-tab active" data-stl-panel="stl-search-pane-evidence">证据</button>
+      <button type="button" class="stl-panel-tab" data-stl-panel="stl-search-pane-history">历史记录</button>
+    </div>
+    <div id="stl-search-pane-evidence" class="stl-panel-tab-pane active">
+      <ul id="stl-search-evidence" class="stl-search-evidence-list"></ul>
+      <p id="stl-search-footnote" class="stl-search-footnote"></p>
+    </div>
+    <div id="stl-search-pane-history" class="stl-panel-tab-pane">
+      <div id="stl-search-history" class="stl-history-scroll"></div>
+    </div>
     <div class="stl-briefing-actions" style="margin-top:14px">
       <button type="button" class="detective-btn" id="stl-search-open-notebook" style="display:none">打开线索本</button>
       <button type="button" class="detective-btn detective-btn-primary" id="stl-search-done">继续调查</button>
@@ -2020,8 +2256,17 @@
       <h3 id="stl-notebook-title">线索本</h3>
       <button type="button" class="stl-interview-close" id="stl-notebook-close-btn" aria-label="关闭">×</button>
     </div>
-    <p class="stl-notebook-empty" id="stl-notebook-hint">搜查现场、询问居民后，物证与要点会记录在此。</p>
-    <ul id="stl-notebook-list" class="stl-search-evidence-list"></ul>
+    <div class="stl-panel-tabs" id="stl-notebook-tabs">
+      <button type="button" class="stl-panel-tab active" data-stl-panel="stl-nb-pane-evidence">证据</button>
+      <button type="button" class="stl-panel-tab" data-stl-panel="stl-nb-pane-history">历史记录</button>
+    </div>
+    <div id="stl-nb-pane-evidence" class="stl-panel-tab-pane active">
+      <p class="stl-notebook-empty" id="stl-notebook-hint">搜查现场、询问居民后，物证与要点会记录在此。</p>
+      <ul id="stl-notebook-list" class="stl-search-evidence-list"></ul>
+    </div>
+    <div id="stl-nb-pane-history" class="stl-panel-tab-pane">
+      <div id="stl-notebook-history" class="stl-history-scroll"></div>
+    </div>
     <div class="stl-briefing-actions" style="margin-top:14px">
       <button type="button" class="detective-btn detective-btn-primary" id="stl-notebook-done">关闭</button>
     </div>
@@ -2041,7 +2286,7 @@
           <option value="" disabled selected>请选择嫌疑人…</option>
           {% for entry in persona_entries %}
           {% if entry.name != accusation_victim %}
-          <option value="{{ entry.name }}">{{ entry.name }}</option>
+          <option value="{{ entry.name }}">{{ entry.display_name|default:entry.name }}</option>
           {% endif %}
           {% endfor %}
         </select>
@@ -2096,7 +2341,7 @@
       <div id="stl-gameover-meter" class="stl-gameover-meter"></div>
     </div>
     <div class="stl-briefing-actions" style="margin-top:14px">
-      <a href="/detective_replay/" class="detective-btn detective-btn-primary" style="text-decoration:none;text-align:center;line-height:1.8;display:block">再来一局</a>
+      <a href="/simulator/?mode=detective" class="detective-btn detective-btn-primary" style="text-decoration:none;text-align:center;line-height:1.8;display:block">再来一局</a>
     </div>
   </div>
 </div>
@@ -2121,6 +2366,18 @@
       var div = document.createElement("div");
       div.innerText = text;
       return div.innerHTML;
+    }
+
+    var personaLabels = {{ persona_labels_json|default:"{}"|safe }};
+    function personaDisplay(name) {
+      if (!name) return "—";
+      return personaLabels[name] || name;
+    }
+    function mergePersonaLabels(map) {
+      if (!map || typeof map !== "object") return;
+      Object.keys(map).forEach(function (k) {
+        personaLabels[k] = map[k];
+      });
     }
 
     var STATUS_ZH = {
@@ -2428,8 +2685,10 @@
       var gtm = document.getElementById("game-time-meta");
       if (gt) gt.innerText = "等待同步…";
       if (gtm) gtm.innerText = "第 — 步 · 2 分钟/游戏小时";
-      setPanelLocks(true, "正在连接后端，准备案件与居民日程…");
+      window._panelLocksDismissed = false;
       window._gameStartCountdownStarted = false;
+      window._stlScenarioReady = false;
+      setPanelLocks(true, "正在连接后端，准备案件与居民日程…");
     }
 
     function updateGameTimeDisplay(debug) {
@@ -2647,6 +2906,9 @@
     }
 
     function setPanelLocks(locked, message) {
+      if (locked && window._panelLocksDismissed) {
+        return;
+      }
       ["left-panel-lock", "sidebar-panel-lock"].forEach(function (id) {
         var el = document.getElementById(id);
         if (!el) return;
@@ -2664,8 +2926,49 @@
         if (leftMsg) leftMsg.innerText = message;
         if (sideMsg) sideMsg.innerText = message;
       }
+      if (!locked) {
+        window._panelLocksDismissed = true;
+      }
+    }
+    function dismissPanelLocks() {
+      setPanelLocks(false);
     }
     window.setPanelLocks = setPanelLocks;
+    window.dismissPanelLocks = dismissPanelLocks;
+
+    var pageSessionToken = "{{ session_token|default:''|escapejs }}";
+
+    function initReadyForPage(init) {
+      if (!init || !init.ready) return false;
+      if (!pageSessionToken) return true;
+      var tok = String(init.session_token || "");
+      if (tok && tok === pageSessionToken) return true;
+      if (window._stlScenarioReady) return true;
+      return false;
+    }
+
+    function tryStartInitCountdown(init) {
+      if (!window.revealSimMap || window._gameStartCountdownStarted) return;
+      var ready = initReadyForPage(init) || window._stlScenarioReady;
+      if (!ready) return;
+      window._gameStartCountdownStarted = true;
+      var msg = document.getElementById("init-loading-message");
+      var left = 1;
+      function tickCountdown() {
+        if (msg) {
+          msg.innerText = left > 0
+            ? ("准备就绪，" + left + " 秒后开始…")
+            : "开始！";
+        }
+        if (left <= 0) {
+          window.revealSimMap();
+          return;
+        }
+        left -= 1;
+        setTimeout(tickCountdown, 1000);
+      }
+      tickCountdown();
+    }
 
     function renderInit(init) {
       if (!init) return;
@@ -2673,16 +2976,19 @@
       var bar = document.getElementById("init-progress-bar");
       var detail = document.getElementById("init-progress-detail");
       var lockMsg = init.message || "初始化中…";
-      if (!init.ready) {
-        setPanelLocks(true, lockMsg);
+      var readyForPage = initReadyForPage(init);
+      if (!readyForPage && !init.interview_ready) {
+        if (!window._panelLocksDismissed) {
+          setPanelLocks(true, lockMsg);
+        }
       } else {
-        setPanelLocks(false);
+        dismissPanelLocks();
       }
       if (msg) msg.innerText = init.message || "初始化中…";
       var pct = init.percent || 0;
       if (bar) {
         bar.style.width = pct + "%";
-        if (init.phase === "planning" && !init.ready) {
+        if ((init.phase === "planning" || init.phase === "boot") && !init.ready) {
           bar.classList.add("is-active");
         } else {
           bar.classList.remove("is-active");
@@ -2690,6 +2996,9 @@
       }
       if (detail) {
         var parts = [pct + "%"];
+        if (init.phase === "boot") {
+          parts.push("剧本生成");
+        }
         if (init.llm_total) {
           parts.push((init.llm_done || 0) + "/" + init.llm_total + " 次模型请求");
         } else if (init.total) {
@@ -2702,26 +3011,13 @@
         }
         detail.innerText = parts.join(" · ");
       }
-      if (init.ready && window.revealSimMap && !window._gameStartCountdownStarted) {
-        window._gameStartCountdownStarted = true;
-        var left = 3;
-        function tickCountdown() {
-          if (msg) {
-            msg.innerText = left > 0
-              ? ("居民计划已就绪，" + left + " 秒后开始…")
-              : "开始！";
-          }
-          if (left <= 0) {
-            window.revealSimMap();
-            return;
-          }
-          left -= 1;
-          setTimeout(tickCountdown, 1000);
-        }
-        tickCountdown();
+      if (init.interview_ready && window.applyInterviewReady) {
+        window.applyInterviewReady({interview_ready: true});
       }
+      tryStartInitCountdown(init);
     }
     window.renderInitProgress = renderInit;
+    window.tryStartInitCountdown = tryStartInitCountdown;
 
     var pollTimer = null;
     function scheduleStatusPoll() {
@@ -2882,7 +3178,7 @@
 
     function openPersonaDetail(name) {
       selectedPersona = name;
-      if (personaDetailTitle) personaDetailTitle.textContent = name;
+      if (personaDetailTitle) personaDetailTitle.textContent = personaDisplay(name);
       document.querySelectorAll(".resident-card-clickable").forEach(function (card) {
         card.classList.toggle("selected", card.getAttribute("data-persona-name") === name);
       });
@@ -3085,16 +3381,144 @@
         }
       };
       var TONE_ZH = {calm: "平静", nervous: "紧张", hostile: "抵触"};
+      var KIND_ZH = {greeting: "开场", question: "提问", answer: "回答"};
       var interviewModal = document.getElementById("stl-interview-modal");
       var interviewTitle = document.getElementById("stl-interview-title");
       var interviewGreeting = document.getElementById("stl-interview-greeting");
       var interviewTopics = document.getElementById("stl-interview-topics");
       var interviewAnswer = document.getElementById("stl-interview-answer");
+      var interviewHistory = document.getElementById("stl-interview-history");
       var interviewQuestion = document.getElementById("stl-interview-ask-custom");
       var interviewTextarea = document.getElementById("stl-interview-question");
       var currentInterviewNpc = null;
       var interviewBusy = false;
       var interviewReady = false;
+      var cachedInterviewLog = [];
+      var pendingInterviewQuestion = null;
+
+      function setupStlPanelTabs(rootEl) {
+        if (!rootEl) return;
+        rootEl.querySelectorAll(".stl-panel-tab").forEach(function (tab) {
+          tab.addEventListener("click", function () {
+            var paneId = tab.getAttribute("data-stl-panel");
+            rootEl.querySelectorAll(".stl-panel-tab").forEach(function (t) {
+              t.classList.remove("active");
+            });
+            rootEl.parentElement.querySelectorAll(".stl-panel-tab-pane").forEach(function (pane) {
+              pane.classList.remove("active");
+            });
+            tab.classList.add("active");
+            var pane = document.getElementById(paneId);
+            if (pane) pane.classList.add("active");
+          });
+        });
+      }
+
+      function activateStlPanelTab(rootEl, paneId) {
+        if (!rootEl || !paneId) return;
+        rootEl.querySelectorAll(".stl-panel-tab").forEach(function (tab) {
+          var active = tab.getAttribute("data-stl-panel") === paneId;
+          tab.classList.toggle("active", active);
+        });
+        rootEl.parentElement.querySelectorAll(".stl-panel-tab-pane").forEach(function (pane) {
+          pane.classList.toggle("active", pane.id === paneId);
+        });
+      }
+
+      function topicLabel(topic) {
+        var meta = STL_TOPIC_META[topic];
+        return meta ? meta.label : (topic || "");
+      }
+
+      function formatInterviewEntryMeta(entry) {
+        var parts = [];
+        if (entry.at) parts.push(entry.at);
+        if (entry.kind && KIND_ZH[entry.kind]) parts.push(KIND_ZH[entry.kind]);
+        if (entry.topic && entry.topic !== "general") {
+          var tl = topicLabel(entry.topic);
+          if (tl) parts.push(tl);
+        }
+        return parts.join(" · ");
+      }
+
+      function renderInterviewHistoryPanel(npcName) {
+        if (!interviewHistory) return;
+        var rows = (cachedInterviewLog || []).filter(function (e) {
+          return e.npc_name === npcName;
+        });
+        if (!rows.length) {
+          interviewHistory.innerHTML = '<div class="stl-chat-empty">尚无对话</div>';
+          return;
+        }
+        var html = "";
+        rows.forEach(function (entry) {
+          var isDetective = entry.role === "detective";
+          var tone = TONE_ZH[entry.tone] || entry.tone || "";
+          html += '<div class="stl-chat-bubble ' + (isDetective ? "detective" : "npc") + '">'
+            + '<div class="stl-chat-bubble-meta">'
+            + escapeHtml(isDetective ? "你" : (entry.npc_display_name || personaDisplay(entry.npc_name || npcName)))
+            + (formatInterviewEntryMeta(entry) ? " · " + escapeHtml(formatInterviewEntryMeta(entry)) : "")
+            + "</div>"
+            + escapeHtml(entry.content || "")
+            + (tone && entry.kind === "answer"
+              ? '<span class="stl-chat-bubble-tone">语气：' + escapeHtml(tone) + "</span>"
+              : "")
+            + "</div>";
+        });
+        interviewHistory.innerHTML = html;
+        interviewHistory.scrollTop = interviewHistory.scrollHeight;
+      }
+
+      function renderFullInterviewHistory(container) {
+        if (!container) return;
+        var rows = cachedInterviewLog || [];
+        if (!rows.length) {
+          container.innerHTML = '<p class="stl-chat-empty">还没有询问记录。与居民对话后，问答会显示在这里。</p>';
+          return;
+        }
+        var html = "";
+        rows.forEach(function (entry) {
+          var isDetective = entry.role === "detective";
+          var tone = TONE_ZH[entry.tone] || entry.tone || "";
+          html += '<div class="stl-history-entry ' + (isDetective ? "detective" : "npc") + '">'
+            + '<div class="stl-history-entry-head">'
+            + escapeHtml(isDetective ? "你" : (entry.npc_display_name || personaDisplay(entry.npc_name || "—")))
+            + (formatInterviewEntryMeta(entry) ? " · " + escapeHtml(formatInterviewEntryMeta(entry)) : "")
+            + "</div>"
+            + '<div class="stl-history-entry-body">'
+            + escapeHtml(entry.content || "")
+            + (tone && entry.kind === "answer"
+              ? '<div class="stl-chat-bubble-tone">语气：' + escapeHtml(tone) + "</div>"
+              : "")
+            + "</div></div>";
+        });
+        container.innerHTML = html;
+        container.scrollTop = container.scrollHeight;
+      }
+
+      function mergeInterviewLogFromState(log) {
+        if (!log) return;
+        cachedInterviewLog = log.slice();
+      }
+
+      function refreshInterviewLog(callback) {
+        fetch("/api/detective/state/?sim_code=" + encodeURIComponent(simCode))
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (data.state && data.state.interview_log) {
+              mergeInterviewLogFromState(data.state.interview_log);
+            }
+            if (callback) callback();
+          })
+          .catch(function () {
+            if (callback) callback();
+          });
+      }
+
+      function appendLocalInterviewEntry(entry) {
+        if (!entry || !entry.content) return;
+        cachedInterviewLog.push(entry);
+      }
 
       function stlPost(cmdType, payload) {
         payload = payload || {};
@@ -3158,12 +3582,23 @@
               ? payload.content.slice(0, 48) + "…" : payload.content;
             chatEl.textContent = short;
           }
+          renderInterviewHistoryPanel(currentInterviewNpc);
         }
       }
 
       function askNpc(topic, question) {
         if (!currentInterviewNpc || interviewBusy) return;
         setInterviewBusy(true);
+        pendingInterviewQuestion = question;
+        appendLocalInterviewEntry({
+          npc_name: currentInterviewNpc,
+          role: "detective",
+          kind: "question",
+          topic: topic || "general",
+          content: question,
+          at: ""
+        });
+        renderInterviewHistoryPanel(currentInterviewNpc);
         if (interviewAnswer) {
           interviewAnswer.className = "stl-interview-answer";
           interviewAnswer.innerHTML = '<span class="stl-interview-loading">对方正在组织语言…</span>';
@@ -3175,12 +3610,21 @@
         }).then(function (resp) {
           if (resp.ok === false) {
             showNpcAnswer(null, resp.error || "询问失败");
+            refreshInterviewLog(function () {
+              if (currentInterviewNpc) renderInterviewHistoryPanel(currentInterviewNpc);
+            });
           } else {
-            showNpcAnswer(resp.payload || resp, null);
+            var p = resp.payload || resp;
+            refreshInterviewLog(function () {
+              showNpcAnswer(p, null);
+              renderFullInterviewHistory(document.getElementById("stl-notebook-history"));
+              renderFullInterviewHistory(document.getElementById("stl-search-history"));
+            });
           }
         }).catch(function () {
           showNpcAnswer(null, "网络错误，请确认后端已启动。");
         }).finally(function () {
+          pendingInterviewQuestion = null;
           setInterviewBusy(false);
         });
       }
@@ -3192,6 +3636,7 @@
           btn.title = interviewReady ? "" : "案件与居民日程准备中，请稍候…";
         });
       }
+      window.applyInterviewReady = applyInterviewReady;
 
       function openInterview(name) {
         if (name === accusationVictim) return;
@@ -3203,14 +3648,15 @@
         currentInterviewNpc = name;
         interviewModal.classList.remove("hidden");
         interviewModal.setAttribute("aria-hidden", "false");
-        if (interviewTitle) interviewTitle.textContent = "询问 · " + name;
-        if (interviewGreeting) interviewGreeting.textContent = "正在接触 " + name + "…";
+        if (interviewTitle) interviewTitle.textContent = "询问 · " + personaDisplay(name);
+        if (interviewGreeting) interviewGreeting.textContent = "正在接触 " + personaDisplay(name) + "…";
         if (interviewAnswer) {
           interviewAnswer.className = "stl-interview-answer empty";
           interviewAnswer.textContent = "选择上方话题，或在下方写下你想问的话。";
         }
         if (interviewTextarea) interviewTextarea.value = "";
         renderInterviewTopics([]);
+        renderInterviewHistoryPanel(name);
         setInterviewBusy(true);
         stlPost("greet", {npc_name: name}).then(function (resp) {
           var payload = resp.payload || resp;
@@ -3218,14 +3664,27 @@
             interviewGreeting.textContent = payload.greeting
               || ((resp.ok === false) ? (resp.error || "无法接触对方") : "对方愿意交谈。");
           }
+          if (payload.greeting) {
+            refreshInterviewLog(function () {
+              renderInterviewHistoryPanel(name);
+              renderFullInterviewHistory(document.getElementById("stl-notebook-history"));
+              renderFullInterviewHistory(document.getElementById("stl-search-history"));
+            });
+          } else {
+            renderInterviewHistoryPanel(name);
+          }
           renderInterviewTopics(payload.topics_available || Object.keys(STL_TOPIC_META));
         }).catch(function () {
           if (interviewGreeting) interviewGreeting.textContent = "无法接触对方（请确认后端已启动）。";
+          renderInterviewHistoryPanel(name);
           renderInterviewTopics(Object.keys(STL_TOPIC_META));
         }).finally(function () {
           setInterviewBusy(false);
         });
       }
+
+      setupStlPanelTabs(document.getElementById("stl-search-tabs"));
+      setupStlPanelTabs(document.getElementById("stl-notebook-tabs"));
 
       if (interviewModal) {
         interviewModal.addEventListener("click", function (e) {
@@ -3268,8 +3727,36 @@
             updateHudMeta(st);
             applyDetectiveGameOver(st);
             applyInterviewReady(st);
+            if (st.scenario_ready) {
+              window._stlScenarioReady = true;
+              if (window.dismissPanelLocks) {
+                window.dismissPanelLocks();
+              }
+              if (window.tryStartInitCountdown) {
+                fetch("/simulator_status/")
+                  .then(function (r) { return r.json(); })
+                  .then(function (data) {
+                    if (data.init && window.renderInitProgress) {
+                      window.renderInitProgress(data.init);
+                    } else {
+                      window.tryStartInitCountdown({ready: true});
+                    }
+                  })
+                  .catch(function () {
+                    window.tryStartInitCountdown({ready: true});
+                  });
+              }
+            }
             if (st.evidence_log) {
               renderNotebook(st.evidence_log);
+            }
+            if (st.interview_log) {
+              mergeInterviewLogFromState(st.interview_log);
+              renderFullInterviewHistory(document.getElementById("stl-notebook-history"));
+              renderFullInterviewHistory(document.getElementById("stl-search-history"));
+              if (currentInterviewNpc) {
+                renderInterviewHistoryPanel(currentInterviewNpc);
+              }
             }
             var titleEl = document.getElementById("stl-case-title");
             if (titleEl && st.case_title) {
@@ -3278,6 +3765,9 @@
             var briefEl = document.getElementById("stl-case-brief");
             if (briefEl && st.one_liner) {
               briefEl.innerText = st.one_liner;
+            }
+            if (st.persona_labels) {
+              mergePersonaLabels(st.persona_labels);
             }
             if (st.victim && st.victim !== accusationVictim) {
               accusationVictim = st.victim;
@@ -3288,15 +3778,14 @@
                 }
               });
             }
-            var searchBtn = document.getElementById("stl-search");
-            if (searchBtn && st.murder_location) {
-              searchBtn.setAttribute("data-location-id", st.murder_location);
-            }
-            if (searchBtn && st.search_button_label) {
-              searchDefaultLabel = st.search_button_label;
-              if (!searchBusy) {
-                searchBtn.textContent = st.search_button_label;
-              }
+            if (st.search_locations && st.search_locations.length && searchSelect) {
+              populateSearchLocations(
+                st.search_locations,
+                st.murder_location,
+                searchLocTouched ? searchSelect.value : (st.murder_location || searchSelect.value)
+              );
+            } else if (searchSelect && st.murder_location && !searchLocTouched) {
+              searchSelect.value = st.murder_location;
             }
             if (window.updateGameTimeFromMovement && st.game_time_hm) {
               window.updateGameTimeFromMovement({game_time_hm: st.game_time_hm, step: st.step});
@@ -3309,12 +3798,14 @@
       var adv = null;
       var acc = document.getElementById("stl-accuse");
       var search = document.getElementById("stl-search");
+      var searchSelect = document.getElementById("stl-search-location");
+      var searchLocTouched = false;
       var searchModal = document.getElementById("stl-search-modal");
       var searchTitle = document.getElementById("stl-search-title");
       var searchNarrative = document.getElementById("stl-search-narrative");
       var searchEvidence = document.getElementById("stl-search-evidence");
       var searchBusy = false;
-      var searchDefaultLabel = search ? search.textContent : "搜现场";
+      var searchBtnLabel = "搜查";
       var cachedEvidenceLog = [];
       var notebookModal = document.getElementById("stl-notebook-modal");
       var notebookList = document.getElementById("stl-notebook-list");
@@ -3370,7 +3861,8 @@
             pt.style.marginTop = "4px";
             pt.style.fontSize = "12px";
             pt.style.color = "#9a8ab8";
-            pt.textContent = "关联：「" + item.points_to_npc + "」";
+            pt.textContent = "关联：「"
+              + (item.points_to_npc_label || personaDisplay(item.points_to_npc)) + "」";
             li.appendChild(pt);
           }
           if (item.found_at) {
@@ -3397,7 +3889,7 @@
         if (!cachedEvidenceLog.length) {
           if (notebookHint) {
             notebookHint.style.display = "";
-            notebookHint.textContent = "还没有物证记录。点击「搜现场」搜查案发地点，或与居民对话获取线索。";
+            notebookHint.textContent = "还没有物证记录。在侧栏选择地点并「搜查」，或与居民对话获取线索。";
           }
           return;
         }
@@ -3408,6 +3900,8 @@
       function openNotebookModal() {
         if (!notebookModal) return;
         renderNotebook(cachedEvidenceLog);
+        renderFullInterviewHistory(document.getElementById("stl-notebook-history"));
+        activateStlPanelTab(document.getElementById("stl-notebook-tabs"), "stl-nb-pane-evidence");
         notebookModal.classList.remove("hidden");
         notebookModal.setAttribute("aria-hidden", "false");
       }
@@ -3462,6 +3956,8 @@
         searchEvidence.innerHTML = "";
         if (searchFootnote) searchFootnote.textContent = "";
         if (searchOpenNotebook) searchOpenNotebook.style.display = "none";
+        activateStlPanelTab(document.getElementById("stl-search-tabs"), "stl-search-pane-evidence");
+        renderFullInterviewHistory(document.getElementById("stl-search-history"));
         if (err) {
           searchNarrative.textContent = err;
           openSearchModal();
@@ -3510,16 +4006,37 @@
         openSearchModal();
       }
 
+      function populateSearchLocations(locations, murderLoc, selectedId) {
+        if (!searchSelect || !locations || !locations.length) return;
+        var cur = selectedId || searchSelect.value || defaultSearchLoc;
+        searchSelect.innerHTML = "";
+        locations.forEach(function (loc) {
+          var opt = document.createElement("option");
+          opt.value = loc.id;
+          opt.textContent = loc.display_label || loc.label || loc.id;
+          searchSelect.appendChild(opt);
+        });
+        if (cur) {
+          searchSelect.value = cur;
+        }
+        if (!searchSelect.value && murderLoc) {
+          searchSelect.value = murderLoc;
+        }
+      }
+
       function setSearchBusy(busy) {
         searchBusy = busy;
         if (!search) return;
         search.disabled = busy;
-        search.textContent = busy ? "搜查中…" : searchDefaultLabel;
+        search.textContent = busy ? "搜查中…" : searchBtnLabel;
+        if (searchSelect) {
+          searchSelect.disabled = busy || detectiveGameOver;
+        }
       }
 
       function runSearch() {
         if (!search || searchBusy) return;
-        var loc = search.getAttribute("data-location-id") || defaultSearchLoc;
+        var loc = (searchSelect && searchSelect.value) || defaultSearchLoc;
         setSearchBusy(true);
         stlPost("search_location", {location_id: loc})
           .then(function (resp) {
@@ -3598,6 +4115,7 @@
           acc.textContent = over ? "案件已结案" : "指认凶手";
         }
         if (search) search.disabled = over;
+        if (searchSelect) searchSelect.disabled = over;
         var nb = document.getElementById("stl-notebook");
         if (nb) nb.disabled = over;
         document.querySelectorAll(".resident-card-clickable").forEach(function (card) {
@@ -3672,11 +4190,17 @@
         }
         if (truthEl) {
           var truthLines = [];
-          if (reveal.victim) truthLines.push("受害者：" + reveal.victim);
-          if (reveal.murderer) truthLines.push("真凶：" + reveal.murderer);
+          if (reveal.victim || reveal.victim_label) {
+            truthLines.push("受害者：" + (reveal.victim_label || personaDisplay(reveal.victim)));
+          }
+          if (reveal.murderer || reveal.murderer_label) {
+            truthLines.push("真凶：" + (reveal.murderer_label || personaDisplay(reveal.murderer)));
+          }
           if (reveal.motive_text) truthLines.push("动机：" + reveal.motive_text);
           if (reveal.method_text) truthLines.push("手法：" + reveal.method_text);
-          if (reveal.murder_location) truthLines.push("案发地点：" + reveal.murder_location);
+          if (reveal.murder_location || reveal.murder_location_label) {
+            truthLines.push("案发地点：" + (reveal.murder_location_label || reveal.murder_location));
+          }
           truthEl.textContent = truthLines.join("\n") || "真相数据同步中…";
         }
         if (meterEl) {
@@ -3748,7 +4272,7 @@
           outcomeEl.className = "stl-accuse-outcome " + (info.cls || "");
           outcomeEl.textContent = "第 " + (payload.accuse_attempt || "—") + " 次指认 · " + info.title;
         }
-        var meta = "你指认了：" + (payload.accused_npc || "—");
+        var meta = "你指认了：" + personaDisplay(payload.accused_npc || "—");
         if (payload.accuse_attempts_left != null) {
           meta += " · 剩余 " + payload.accuse_attempts_left + " 次机会";
         }
@@ -3767,7 +4291,7 @@
         if (detectiveGameOver) return;
         if (accuseSubmit) {
           accuseSubmit.disabled = true;
-          accuseSubmit.textContent = "正在宣判…";
+          accuseSubmit.textContent = "判定中…";
         }
         fetch("/api/detective/accuse/", {
           method: "POST",
@@ -3839,6 +4363,11 @@
       if (search) {
         search.onclick = runSearch;
       }
+      if (searchSelect) {
+        searchSelect.addEventListener("change", function () {
+          searchLocTouched = true;
+        });
+      }
       var notebookBtn = document.getElementById("stl-notebook");
       if (notebookBtn) {
         notebookBtn.addEventListener("click", openNotebookModal);
@@ -3872,7 +4401,20 @@
           if (name && window.stlGreetNpc) window.stlGreetNpc(name);
         });
       });
-      setInterval(refreshStlState, 2500);
+      var stlPollMs = 2500;
+      function scheduleStlPoll() {
+        setTimeout(function () {
+          refreshStlState();
+          scheduleStlPoll();
+        }, stlPollMs);
+      }
+      function boostStlPoll() {
+        stlPollMs = 400;
+      }
+      window.boostStlPoll = boostStlPoll;
+      window.refreshStlStateNow = refreshStlState;
+      boostStlPoll();
+      scheduleStlPoll();
       refreshStlState();
     })();
     {% endif %}
@@ -3889,6 +4431,8 @@
   window.revealSimMap = function () {
     if (origReveal) origReveal.apply(this, arguments);
     window.showDetectiveBriefingWhenReady();
+    if (window.refreshStlStateNow) window.refreshStlStateNow();
+    if (window.boostStlPoll) window.boostStlPoll();
   };
   setTimeout(function () {
     var overlay = document.getElementById("init-loading-overlay");

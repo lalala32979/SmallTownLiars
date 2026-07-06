@@ -40,7 +40,11 @@ def build_name_context(case: CaseScenario, roster: List[str]) -> str:
 
 def build_public_case_brief(case: CaseScenario, max_chars: int = 420) -> str:
   victim = case.victim or "死者"
-  loc = case.murder_location or "镇上"
+  try:
+    from game.location_locale import location_label
+    loc = location_label(case.murder_location or "") or "镇上"
+  except ImportError:
+    loc = case.murder_location or "镇上"
   when = case.murder_time or "近日"
   one = (case.one_liner or "").strip()
   story = (case.briefing_story or one or "").strip()
@@ -80,7 +84,11 @@ def build_public_gossip_thought(case: CaseScenario, persona_name: str) -> str:
 
 def fallback_daily_plan(
     persona_name: str, case: CaseScenario, secret: NPCSecret) -> str:
-  loc = case.murder_location or "镇上公共场所"
+  try:
+    from game.location_locale import location_label
+    loc = location_label(case.murder_location or "") or "镇上公共场所"
+  except ImportError:
+    loc = case.murder_location or "镇上公共场所"
   victim = case.victim or "死者"
   role = secret.role if secret else ROLE_UNRELATED
   if role == ROLE_MURDERER:

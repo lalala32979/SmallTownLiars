@@ -17,6 +17,7 @@ from global_methods import *
 from persona.prompt_template.gpt_structure import *
 from persona.prompt_template.print_prompt import *
 from persona.prompt_template import prompt_locale
+from persona.cognitive_modules import action_fastpath
 from persona.cognitive_modules.action_fastpath import filter_accessible_sectors
 
 def get_random_alphanumeric(i=6, j=6): 
@@ -213,7 +214,7 @@ def run_gpt_prompt_bootstrap_daily_plan(persona,
             ", ".join(hour_labels),
             str(day_start_hour if night_skip_enabled else 0)]
     if include_location and maze is not None:
-      act_world = maze.access_tile(persona.scratch.curr_tile)["world"]
+      act_world = action_fastpath.safe_access_tile(persona, maze)["world"]
       rows.append(", ".join(filter_accessible_sectors(persona, act_world)))
     else:
       rows.append("")

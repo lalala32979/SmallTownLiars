@@ -4,31 +4,56 @@
       "id": "The Rose and Crown Pub",
       "label": "玫瑰与皇冠酒吧",
       "search_button_short": "搜酒吧",
-      "preferred_witnesses": ["Arthur Burton", "Isabella Rodriguez", "Giorgio Rossi"]
+      "preferred_witnesses": ["Arthur Burton", "Isabella Rodriguez", "Giorgio Rossi"],
+      "scene_hooks": [
+        "Open Mic 刚收尾，杯盘还没收完",
+        "吧台边还留着未喝完的啤酒泡沫",
+        "点唱机停在半首歌的位置"
+      ]
     },
     {
       "id": "Hobbs Cafe",
       "label": "霍布斯咖啡馆",
       "search_button_short": "搜咖啡馆",
-      "preferred_witnesses": ["Isabella Rodriguez", "Maria Lopez", "Tom Moreno"]
+      "preferred_witnesses": ["Isabella Rodriguez", "Maria Lopez", "Tom Moreno"],
+      "scene_hooks": [
+        "咖啡机余温未散，门口风铃轻轻晃",
+        "靠窗座位留着半块吃剩的松饼",
+        "打烊前最后一批客人刚走"
+      ]
     },
     {
       "id": "The Willows Market and Pharmacy",
       "label": "柳树市场与药房",
       "search_button_short": "搜药房",
-      "preferred_witnesses": ["John Lin", "Jane Moreno", "Tom Moreno"]
+      "preferred_witnesses": ["John Lin", "Jane Moreno", "Tom Moreno"],
+      "scene_hooks": [
+        "货架上药瓶标签在晨光里发亮",
+        "收银台旁堆着昨夜未拆的进货箱",
+        "药房后间还留着消毒水气味"
+      ]
     },
     {
       "id": "Dorm for Oak Hill College",
       "label": "Oak Hill 学院宿舍",
       "search_button_short": "搜宿舍",
-      "preferred_witnesses": ["Klaus Mueller", "Wolfgang Schulz", "Ayesha Khan"]
+      "preferred_witnesses": ["Klaus Mueller", "Wolfgang Schulz", "Ayesha Khan"],
+      "scene_hooks": [
+        "走廊里有人刚跑过，书本散落一地",
+        "公共厨房水槽还留着未洗的杯子",
+        "楼梯间应急灯忽明忽暗"
+      ]
     },
     {
       "id": "Johnson Park",
       "label": "约翰逊公园",
       "search_button_short": "搜公园",
-      "preferred_witnesses": ["Sam Moore", "Jennifer Moore", "Giorgio Rossi"]
+      "preferred_witnesses": ["Sam Moore", "Jennifer Moore", "Giorgio Rossi"],
+      "scene_hooks": [
+        "长椅旁落叶被踩乱，晨露未干",
+        "喷泉已关，池边留着湿脚印",
+        "慢跑者远远绕开事发角落"
+      ]
     }
   ],
   "location_tiles": {
@@ -82,6 +107,27 @@
     "Day-1, 23:00",
     "Day-1, 21:30",
     "Day-2, 00:15"
+  ],
+  "briefing_discoveries": [
+    "清洁工最先发现异样，手里的拖把停在半空",
+    "夜班店员听见一声闷响，跑出来时人群已经围拢",
+    "邻居被惊醒，推开窗就看见楼下有人倒地",
+    "闭店前最后一位客人折返取遗落物，撞见恐怖一幕",
+    "巡逻经过的镇民认出死者，当场喊人报警"
+  ],
+  "briefing_gossip_frames": [
+    "消息在早餐桌与药房门帘后迅速传开，每个人说法都不一样",
+    "有人装作震惊，有人刻意绕开话题，咖啡馆里只剩压低的议论",
+    "镇上的群组消息比口耳相传更快，真假难辨的猜测满天飞",
+    "几位常客各自坚称「当时不在场」，却没人能完全一致地复述那一夜",
+    "小报式的流言在集市与公园长椅间流转，越传越离谱"
+  ],
+  "briefing_closings": [
+    "你抵达时，镇长已在路口等候，语气客气却明显紧张",
+    "你住进旅馆不到一小时，就有人敲门说「想私下聊聊」",
+    "你在霍布斯咖啡馆要一杯咖啡，周围几桌同时安静下来",
+    "火车站出口就有人认出了你的行李牌，低声议论着跟上来",
+    "你按线索来到镇上，发现所有人都在等你先开口"
   ],
   "motive_options": [
     {"key": "blackmail", "text": "债务/勒索灭口"},

@@ -213,6 +213,10 @@ def _witness_secret(roll: RollResult, name: str) -> NPCSecret:
 
 
 def _physical_evidence(roll: RollResult) -> List[PhysicalEvidence]:
+  from game.persona_locale import persona_label
+
+  murderer_zh = persona_label(roll.murderer)
+  victim_zh = persona_label(roll.victim)
   items = [
     PhysicalEvidence(
       evidence_id="P1",
@@ -225,7 +229,7 @@ def _physical_evidence(roll: RollResult) -> List[PhysicalEvidence]:
     PhysicalEvidence(
       evidence_id="P2",
       location=roll.location,
-      description=f"当晚账单或目击记录：{roll.victim} 在 {roll.murder_time} 出现在此地",
+      description=f"当晚账单或目击记录：{victim_zh} 在 {roll.murder_time} 出现在此地",
       points_to_npc=None,
       is_key=False,
       release_gate=_RELEASE_GATES[0],
@@ -233,19 +237,19 @@ def _physical_evidence(roll: RollResult) -> List[PhysicalEvidence]:
     PhysicalEvidence(
       evidence_id="P3",
       location=roll.location,
-      description=f"关键物证指向 {roll.murderer} 曾在案发时段出入",
+      description=f"关键物证指向 {murderer_zh} 曾在案发时段出入",
       points_to_npc=roll.murderer,
       is_key=True,
       release_gate=_RELEASE_GATES[1],
     ),
   ]
   if roll.witnesses:
-    alt_loc = _loc_entry(load_pools(), roll.location)
     witness = roll.witnesses[0]
+    witness_zh = persona_label(witness)
     items.append(PhysicalEvidence(
       evidence_id="P4",
       location=roll.location,
-      description=f"{witness} 的证词草稿：曾见 {roll.murderer} 与 {roll.victim} 争执",
+      description=f"{witness_zh} 的证词草稿：曾见 {murderer_zh} 与 {victim_zh} 争执",
       points_to_npc=roll.murderer,
       is_key=False,
       release_gate=_RELEASE_GATES[2],
@@ -254,17 +258,75 @@ def _physical_evidence(roll: RollResult) -> List[PhysicalEvidence]:
 
 
 def default_briefing_story(roll: RollResult) -> str:
-  witness_hint = ""
-  if roll.witnesses:
-    witness_hint = f"镇民 {roll.witnesses[0]} 事后回忆，那一夜的气氛「不太对劲」。"
-  return (
-    f"{roll.murder_time}，{roll.location_label}的灯火在雨后的街道上摇曳。"
-    f"{roll.victim} 倒下的那一刻，喧闹声像被掐断——{roll.death_style}。\n\n"
-    f"消息在清晨传开。有人装作震惊，有人刻意回避话题，"
-    f"酒吧与咖啡馆里只剩下压低的耳语。{witness_hint}\n\n"
-    f"你作为外来侦探踏入小镇时，所有人都在看你。"
-    f"他们愿意开口，却未必说实话。"
+  pools = load_pools()
+  rng = _rng(f"{roll.seed}:briefing")
+  loc = _loc_entry(pools, roll.location)
+  hook = ""
+  loc_hooks = loc.get("scene_hooks") or []
+  if loc_hooks:
+    hook = rng.choice(loc_hooks)
+
+  discoveries = pools.get("briefing_discoveries") or [
+    "有人最先发现异样，现场很快围满人"]
+  gossip_frames = pools.get("briefing_gossip_frames") or [
+    "消息在镇上迅速传开，说法各异"]
+  closings = pools.get("briefing_closings") or [
+    "你抵达小镇时，所有人都在打量你"]
+
+  discovery = rng.choice(discoveries)
+  gossip = rng.choice(gossip_frames)
+  closing = rng.choice(closings)
+
+  witness_lines: List[str] = []
+  for w in (roll.witnesses or [])[:3]:
+    witness_lines.append(
+      f"{w} 事后说法含混，只肯承认自己「当时不在附近」。")
+  witness_block = " ".join(witness_lines) if witness_lines else ""
+
+  time_part = roll.murder_time.replace("Day-", "第").replace(",", " 日")
+  scene_open = (
+    f"{time_part}，{roll.location_label}"
+    f"{('——' + hook) if hook else ''}。"
+    f"{roll.victim} {roll.death_style}。"
+    f"{discovery}。"
   )
+  motive_hint = ""
+  if roll.motive_key == "accident":
+    motive_hint = "有人低声说像是争执中失手，但没人敢把话说死。"
+  elif roll.motive_key == "jealousy":
+    motive_hint = "关于情感纠葛的猜测在暗地里流传。"
+  elif roll.motive_key == "blackmail":
+    motive_hint = "债主与把柄之类的耳语若隐若现。"
+  elif roll.motive_key == "revenge":
+    motive_hint = "旧怨被翻出来，却没人敢指名道姓。"
+  elif roll.motive_key == "cover_up":
+    motive_hint = "有人暗示死者可能知道了不该知道的事。"
+
+  return (
+    f"{scene_open}\n\n"
+    f"{gossip}"
+    f"{(' ' + motive_hint) if motive_hint else ''}"
+    f"{(' ' + witness_block) if witness_block else ''}\n\n"
+    f"{closing}。"
+  )
+
+
+_SKELETON_BRIEFING_MARKERS = (
+  "你作为外来侦探踏入小镇时",
+  "灯火在雨后的街道上摇曳",
+  "他们愿意开口，却未必说实话",
+  "喧闹声像被掐断",
+  "酒吧与咖啡馆里只剩下压低的耳语",
+)
+
+
+def is_skeleton_briefing(text: str) -> bool:
+  """True when briefing still matches the old one-size-fits-all template."""
+  t = (text or "").strip()
+  if not t:
+    return True
+  hits = sum(1 for m in _SKELETON_BRIEFING_MARKERS if m in t)
+  return hits >= 2
 
 
 def default_endings(roll: RollResult) -> dict:
@@ -360,6 +422,7 @@ def briefing_char_count(text: str) -> int:
 
 def narrative_quality_issues(case: CaseScenario, personas: List[str]) -> List[str]:
   """Fast local checks before LLM review (length, spoiler, generic title)."""
+  from game.persona_locale import has_abbreviated_names
   issues: List[str] = []
   blen = briefing_char_count(case.briefing_story)
   if blen < 180:
@@ -379,6 +442,14 @@ def narrative_quality_issues(case: CaseScenario, personas: List[str]) -> List[st
   title = (case.title or "").strip()
   if title.endswith("谜案") and len(title) <= 14:
     issues.append(f"generic title pattern: {title}")
+
+  for ev in case.physical_evidence or []:
+    desc = ev.description or ""
+    if has_abbreviated_names(desc):
+      issues.append(f"abbreviated names in evidence {ev.evidence_id}")
+    for en in personas:
+      if en in desc:
+        issues.append(f"English full name in evidence {ev.evidence_id}")
 
   return issues
 
@@ -472,6 +543,11 @@ def merge_narrative(case: CaseScenario, narrative: dict, roll: RollResult) -> No
       sec.will_lie_about = list(patch["will_lie_about"])
     if patch.get("lie_reason") is not None:
       sec.lie_reason = patch["lie_reason"]
+
+  from game.persona_locale import normalize_case_evidence
+  roster = list(roll.core_npcs or []) + [roll.victim, roll.murderer]
+  roster.extend(roll.witnesses or [])
+  normalize_case_evidence(case, roster)
 
 
 def apply_validation_patches(case: CaseScenario, patches: dict) -> None:

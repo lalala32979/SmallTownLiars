@@ -1,41 +1,15 @@
-"""
-NPC operation facade — all detective-facing LLM calls go through here.
-"""
+"""NPC 询问/搜证/指认等侦探交互入口。"""
 from __future__ import annotations
 
-import json
-from typing import Any, Dict, Optional
+from typing import Any, Dict
 
 from game.models import (
-  MAX_ACCUSE_ATTEMPTS,
   ROLE_ACCOMPLICE,
   ROLE_MURDERER,
   ROLE_UNRELATED,
   ROLE_VICTIM,
   ROLE_WITNESS,
 )
-
-
-DEFAULT_ENDINGS = {
-  "victory_perfect": (
-    "你指认了真凶，动机与手法完全吻合。谎言像被一层层剥开，"
-    "真相终于落地；小镇在屈辱与释然之间，暂时恢复了表面的平静。"
-  ),
-  "victory_partial": (
-    "你抓住了真凶，但动机或手法的推理仍有偏差。"
-    "尽管如此，关键证据足以让凶手无法脱罪——陪审团会补齐细节，"
-    "而你已把这个小镇从谎言里拽出来了一半。"
-  ),
-  "defeat_wrong_person": (
-    "你指认的人喊冤，证据链难以自洽。真凶趁乱隐入人群，案件沦为悬案。"
-    "三天里收集的线索散落在笔记本上，像一堆拼不对的碎片。"
-    "也许下一次，该更仔细地听每个人说话。"
-  ),
-  "defeat_timeout": (
-    "三天期限已到。小镇继续运转，仿佛什么都没发生。"
-    "只有案发现场的空气，提醒着那桩命案仍未了结。"
-  ),
-}
 
 
 _TOPIC_KEYS = [
@@ -64,15 +38,36 @@ def _case(rs):
   return getattr(rs, "scenario", None)
 
 
+def _append_interview_log(rs, npc_name: str, role: str, kind: str, content: str, **extra):
+  if not content:
+    return
+  ds = rs.detective_state
+  log = getattr(ds, "interview_log", None)
+  if log is None:
+    ds.interview_log = []
+    log = ds.interview_log
+  entry = {
+    "npc_name": npc_name,
+    "role": role,
+    "kind": kind,
+    "content": content,
+    "at": rs.curr_time.strftime("%H:%M"),
+  }
+  entry.update(extra)
+  log.append(entry)
+
+
 def npc_greet(rs, cmd: dict) -> dict:
   npc = _get_persona(rs, cmd["npc_name"])
   role = getattr(npc.scratch, "murder_role", ROLE_UNRELATED)
   full = npc.scratch.name
   tail = _GREET_BY_ROLE.get(role, _GREET_BY_ROLE[ROLE_UNRELATED])
   topics = [] if role == ROLE_VICTIM else list(_TOPIC_KEYS)
+  greeting = f"{full} {tail}"
+  _append_interview_log(rs, full, "npc", "greeting", greeting)
   return {
     "npc_name": full,
-    "greeting": f"{full} {tail}",
+    "greeting": greeting,
     "murder_role": role,
     "topics_available": topics,
   }
@@ -82,7 +77,13 @@ def npc_answer(rs, cmd: dict) -> dict:
   npc = _get_persona(rs, cmd["npc_name"])
   topic = cmd.get("topic", "general")
   question = cmd.get("question", cmd.get("content", ""))
+  _append_interview_log(
+    rs, npc.scratch.name, "detective", "question", question, topic=topic)
   result = npc.detective_qa(topic, question)
+  answer = result.get("answer", "")
+  _append_interview_log(
+    rs, npc.scratch.name, "npc", "answer", answer,
+    topic=topic, tone=result.get("tone", "calm"))
   return {
     "npc_name": npc.scratch.name,
     "topic": topic,
@@ -124,7 +125,8 @@ def npc_judge_link(rs, cmd: dict) -> dict:
     a, b = pe.get(ev_a), pe.get(ev_b)
     if a and b and a.points_to_npc and a.points_to_npc == b.points_to_npc:
       valid = True
-      hint = f"线索都指向 {a.points_to_npc}。"
+      from game.persona_locale import persona_label
+      hint = f"线索都指向 {persona_label(a.points_to_npc)}。"
   return {
     "valid": valid,
     "hint": hint,
@@ -135,94 +137,40 @@ def npc_judge_link(rs, cmd: dict) -> dict:
 
 
 def case_reveal(case) -> Dict[str, Any]:
-  """Public truth payload for game-over screen."""
+  from game.accuse_resolve import case_reveal_dict
   if not case:
     return {}
-  return {
-    "title": case.title,
-    "victim": case.victim,
-    "murderer": case.murderer,
-    "motive_key": case.motive_key,
-    "motive_text": case.motive_text,
-    "method_key": case.method_key,
-    "method_text": case.method_text,
-    "murder_location": case.murder_location,
-    "briefing_story": getattr(case, "briefing_story", "") or "",
-    "one_liner": case.one_liner,
-  }
+  if hasattr(case, "to_dict"):
+    return case_reveal_dict(case.to_dict())
+  if isinstance(case, dict):
+    return case_reveal_dict(case)
+  return {}
 
 
 def npc_narrate_ending(rs, cmd: dict) -> dict:
-  from game import llm_meter
+  from game.accuse_resolve import apply_accuse
 
   ds = rs.detective_state
   if ds.game_over:
     raise ValueError("游戏已结束，无法再次指认")
 
   case = _case(rs)
-  accused = cmd.get("accused_npc") or cmd.get("suspect_name")
-  motive_key = cmd.get("motive_key", "")
-  method_key = cmd.get("method_key", "")
+  case_d = case.to_dict() if case else {}
+  state_d = ds.to_dict()
+  result, new_state = apply_accuse(case_d, state_d, cmd)
 
-  outcome = "defeat_wrong_person"
-  if case:
-    murderer_ok = accused == case.murderer
-    motive_ok = motive_key == case.motive_key
-    method_ok = method_key == case.method_key
-    if murderer_ok and motive_ok and method_ok:
-      outcome = "victory_perfect"
-    elif murderer_ok:
-      outcome = "victory_partial"
-    elif ds.timeout:
-      outcome = "defeat_timeout"
+  ds.accuse_attempts = new_state["accuse_attempts"]
+  ds.accuse_history = new_state["accuse_history"]
+  ds.game_over = new_state["game_over"]
+  ds.accused_finalized = new_state.get("accused_finalized", False)
 
-  template = ""
-  if case and case.endings:
-    template = case.endings.get(outcome, case.endings.get("defeat_wrong_person", ""))
-  if not template:
-    template = DEFAULT_ENDINGS.get(outcome, "")
-
-  narration = template or "案件已结案。"
-
-  ds.accuse_attempts += 1
-  ds.accuse_history.append({
-    "attempt": ds.accuse_attempts,
-    "accused_npc": accused,
-    "motive_key": motive_key,
-    "method_key": method_key,
-    "outcome": outcome,
-  })
-
-  if outcome == "victory_perfect":
-    ds.game_over = True
-  elif ds.accuse_attempts >= MAX_ACCUSE_ATTEMPTS:
-    ds.game_over = True
-
-  if ds.game_over:
-    ds.accused_finalized = True
+  if new_state.get("game_over"):
     rs.game_phase = "END"
 
-  attempts_left = max(0, MAX_ACCUSE_ATTEMPTS - ds.accuse_attempts)
-  result = {
-    "outcome": outcome,
-    "narration": narration,
-    "accused_npc": accused,
-    "accuse_attempt": ds.accuse_attempts,
-    "accuse_attempts_max": MAX_ACCUSE_ATTEMPTS,
-    "accuse_attempts_left": attempts_left,
-    "game_over": ds.game_over,
-  }
-  if ds.game_over and case:
-    result["reveal"] = case_reveal(case)
-    result["meter_snapshot"] = llm_meter.meter_snapshot()
-    result["truth_murderer"] = case.murderer
-    result["motive_key"] = case.motive_key
-    result["method_key"] = case.method_key
   return result
 
 
 def heuristic_answer(role: str, topic: str, will_lie: list) -> dict:
-  """Deterministic fallback for unit tests without LLM."""
   lying = topic in will_lie or (role == ROLE_MURDERER and topic == "whereabouts_night")
   if lying:
     return {"answer": "我不在场，整晚都在家。", "internal_lying": True, "tone": "nervous"}

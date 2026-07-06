@@ -79,12 +79,24 @@ def next_schedule_info(scratch):
   }
 
 
+def _translate_location(text):
+  try:
+    from game.location_locale import translate_address
+    return translate_address(text)
+  except ImportError:
+    return text or ""
+
+
 def build_snapshot(persona, move_payload, curr_time):
   """Build a JSON-serializable trace snapshot after one cognitive tick."""
   scratch = persona.scratch
   desc = (move_payload or {}).get("description") or ""
   act_part = desc.split("@")[0].strip() if desc else ""
   loc_part = desc.split("@")[1].strip() if "@" in desc else ""
+  if not loc_part and scratch.act_address:
+    loc_part = _translate_location(scratch.act_address)
+  elif loc_part:
+    loc_part = _translate_location(loc_part)
 
   end = _act_end_time(scratch)
   sched = next_schedule_info(scratch)
@@ -93,7 +105,7 @@ def build_snapshot(persona, move_payload, curr_time):
     "updated_at": curr_time.strftime("%H:%M:%S") if curr_time else "",
     "decision": {
       "current_action": act_part or scratch.act_description or "",
-      "location": loc_part or scratch.act_address or "",
+      "location": loc_part or _translate_location(scratch.act_address or ""),
       "pronunciatio": (move_payload or {}).get("pronunciatio")
         or scratch.act_pronunciatio or "",
       "tick_mode": (move_payload or {}).get("tick_mode") or "default",

@@ -1,6 +1,4 @@
-"""
-STL game orchestrator — inbox/outbox, state machine, conspire tick.
-"""
+"""STL 状态机：inbox/outbox、指认同步、同谋 tick。"""
 from __future__ import annotations
 
 import json
@@ -16,6 +14,7 @@ from game.atomic_json import atomic_write_json
 from game.models import MAX_ACCUSE_ATTEMPTS, ROLE_ACCOMPLICE, ROLE_MURDERER
 from game.detective import handle_advance_time
 from game.evidence import evidence_log_for_state, handle_search_location
+from game.persona_locale import localize_interview_entry, persona_label, persona_labels_map
 from game.responses import write_response
 
 _DISPATCH = {
@@ -62,7 +61,6 @@ _last_state_write_at = 0.0
 
 
 def reset_detective_runtime(rs):
-  """Clear in-memory detective state when a new web session starts."""
   from game.models import DetectiveState
   from game import llm_meter
 
@@ -103,6 +101,9 @@ def publish_state(rs):
     "found_evidence_ids": list(ds.found_evidence_ids),
     "evidence_collected": list(ds.found_evidence_ids),
     "evidence_log": evidence_log_for_state(rs),
+    "interview_log": [
+      localize_interview_entry(e)
+      for e in (getattr(ds, "interview_log", []) or [])],
     "case_id": getattr(rs, "case_id", None),
   }
   if case:
@@ -111,8 +112,11 @@ def publish_state(rs):
     payload["briefing_story"] = getattr(case, "briefing_story", "") or ""
     payload["murder_location"] = case.murder_location
     payload["victim"] = case.victim
-    from game.search_scene import location_search_label
+    payload["victim_label"] = persona_label(case.victim)
+    payload["persona_labels"] = persona_labels_map(list(rs.personas.keys()))
+    from game.search_scene import location_search_label, search_location_options
     payload["search_button_label"] = location_search_label(case.murder_location)
+    payload["search_locations"] = search_location_options(case.murder_location)
     if payload["game_over"]:
       payload["reveal"] = npc_ops.case_reveal(case)
       payload["accuse_history"] = list(ds.accuse_history)
@@ -128,6 +132,7 @@ def publish_state(rs):
     payload["day_phase"],
     tuple(payload["found_evidence_ids"]),
     len(payload.get("evidence_log") or []),
+    len(payload.get("interview_log") or []),
   )
   now = time.time()
   if sig == _last_state_sig.get(rs.sim_code) and (now - _last_state_write_at) < 0.4:
@@ -169,13 +174,40 @@ def _handle_place_bug(rs, cmd: dict):
   _append_event(rs, {"type": "place_bug", "location": loc})
 
 
+def _inbox_priority(fname: str) -> int:
+  low = fname.lower()
+  if "accuse_state_sync" in low or low.startswith("accuse_"):
+    return 0
+  if low == "boot.json" or low.startswith("boot_"):
+    return 2
+  return 1
+
+
+def _apply_accuse_state_sync(rs, cmd: dict):
+  patch = cmd.get("state_patch") or {}
+  ds = rs.detective_state
+  for key in (
+      "accuse_attempts", "accuse_history", "game_over",
+      "accused_finalized", "accuse_attempts_max", "accuse_attempts_left"):
+    if key in patch:
+      setattr(ds, key, patch[key])
+  phase = cmd.get("game_phase")
+  if phase:
+    rs.game_phase = phase
+  publish_state(rs)
+
+
 def process_inbox(rs):
   inbox = _inbox_dir(rs)
   outbox = _outbox_dir(rs)
   if not os.path.isdir(inbox):
     return
 
-  for fname in sorted(os.listdir(inbox)):
+  files = sorted(
+    (f for f in os.listdir(inbox) if f.endswith(".json")),
+    key=lambda f: (_inbox_priority(f), f))
+
+  for fname in files:
     if not fname.endswith(".json"):
       continue
     path = os.path.join(inbox, fname)
@@ -187,6 +219,17 @@ def process_inbox(rs):
 
     cmd_type = cmd.get("cmd_type", "")
     cmd_id = cmd.get("cmd_id", fname.replace(".json", ""))
+
+    if cmd_type == "accuse_state_sync":
+      try:
+        _apply_accuse_state_sync(rs, cmd)
+      except Exception as exc:
+        _append_event(rs, {"type": "error", "cmd_type": cmd_type, "error": str(exc)})
+      try:
+        os.unlink(path)
+      except OSError:
+        pass
+      continue
 
     if cmd_type == "boot":
       from game.scenario import generate_and_inject
@@ -250,6 +293,8 @@ def process_inbox(rs):
     try:
       payload = handler(rs, cmd)
       write_response(outbox, cmd_id, cmd_type, True, payload=payload)
+      if cmd_type == "accuse":
+        publish_state(rs)
     except Exception as exc:
       write_response(outbox, cmd_id, cmd_type, False, error=str(exc))
     try:

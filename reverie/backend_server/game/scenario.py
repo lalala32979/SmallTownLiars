@@ -1,6 +1,4 @@
-"""
-Case scenario loading, generation, and persona secret injection.
-"""
+"""剧本加载、生成与秘密注入。"""
 from __future__ import annotations
 
 import json
@@ -10,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
 
-from utils import fs_storage, stl_cases_dir, stl_default_scenario_id
+from utils import fs_storage, fs_storage_path, stl_cases_dir, stl_default_scenario_id
 
 from game.name_context import (
   attach_case_context,
@@ -39,12 +37,10 @@ _PROMPT_DIR = Path(__file__).parent / "prompts"
 _SCENARIOS_DIR = Path(__file__).parent / "scenarios"
 _FALLBACK_SCENARIO = "night_at_the_bar"
 _RANDOM_IDS = frozenset({"random", "dynamic"})
-_ACTIVE_FILE = " _active.txt"
 
 
 def _cases_root():
-  return os.path.normpath(
-    os.path.join(os.path.dirname(__file__), fs_storage, stl_cases_dir))
+  return fs_storage_path(stl_cases_dir)
 
 
 def _set_active_case(case_id: str):
@@ -55,8 +51,7 @@ def _set_active_case(case_id: str):
 
 
 def _sim_case_path(sim_code: str) -> str:
-  return os.path.normpath(
-    os.path.join(os.path.dirname(__file__), fs_storage, sim_code, "stl_case.json"))
+  return fs_storage_path(sim_code, "stl_case.json")
 
 
 def _save_sim_case_mirror(case: CaseScenario, sim_code: str) -> None:
@@ -111,6 +106,11 @@ class ScenarioGenerator:
     base_seed = seed_hint or sim_code
     gen = cls(seed_hint=base_seed)
 
+    try:
+      from utils import fast_detective_boot
+    except ImportError:
+      fast_detective_boot = False
+
     for attempt in range(3):
       roll_seed = f"{base_seed}:{attempt}"
       roll = sr.roll_axes(pools, personas, roll_seed)
@@ -123,6 +123,13 @@ class ScenarioGenerator:
       if issues:
         logger.warning("roll validate rules attempt %s: %s", attempt, issues)
         continue
+
+      if fast_detective_boot:
+        case.seed_hint = roll_seed
+        logger.info(
+          "fast boot: accepted roll %s (narrative_llm=%s)",
+          roll_seed, bool(narrative))
+        return case
 
       if narrative:
         nq = sr.narrative_quality_issues(case, personas)
@@ -306,7 +313,6 @@ class ScenarioGenerator:
 
   @staticmethod
   def _expand_shorthand_secrets(secrets_raw):
-    """Allow simplified npc_secrets in preset JSON."""
     expanded = {}
     for name, val in secrets_raw.items():
       if isinstance(val, dict):
@@ -383,10 +389,6 @@ class ScenarioGenerator:
   def _validate(self, case: CaseScenario, personas: List[str]):
     if case.murderer not in personas:
       raise ValueError(f"murderer {case.murderer} not in roster")
-    if case.victim in personas and case.npc_secrets.get(case.victim):
-      role = case.npc_secrets[case.victim].role
-      if role != ROLE_VICTIM:
-        pass
     if len(case.npc_secrets) < len(personas):
       for name in personas:
         if name not in case.npc_secrets:
@@ -487,7 +489,6 @@ def _fallback_briefing_story(case: CaseScenario) -> str:
 
 def ensure_npc_daily_plans(
     case: CaseScenario, personas: Optional[List[str]] = None) -> None:
-  """Fill npc_daily_plans from case background when preset/random case lacks them."""
   roster = personas or list(case.npc_secrets.keys())
   targets = list(case.core_npcs or [])
   if not targets:
@@ -501,6 +502,18 @@ def ensure_npc_daily_plans(
     if not (case.npc_daily_plans.get(n) or "").strip()
   ]
   if not missing:
+    return
+
+  try:
+    from utils import fast_detective_boot
+  except ImportError:
+    fast_detective_boot = False
+
+  if fast_detective_boot:
+    for name in missing:
+      sec = case.npc_secrets.get(name)
+      case.npc_daily_plans[name] = fallback_daily_plan(
+        name, case, sec or NPCSecret(npc_name=name, role=ROLE_UNRELATED))
     return
 
   from utils import llm_configured
@@ -544,7 +557,6 @@ def ensure_npc_daily_plans(
 
 
 def ensure_briefing_story(case: CaseScenario, personas: Optional[List[str]] = None) -> None:
-  """Fill briefing_story via LLM when missing or too short."""
   if case.briefing_story and sr.briefing_char_count(case.briefing_story) >= 180:
     return
   from utils import llm_configured
@@ -557,6 +569,7 @@ def ensure_briefing_story(case: CaseScenario, personas: Optional[List[str]] = No
   prompt_path = _PROMPT_DIR / "briefing_story_generate.txt"
   system = prompt_path.read_text(encoding="utf-8") if prompt_path.is_file() else ""
   roster = ", ".join(personas or [])
+  witnesses = ", ".join(case.witnesses or [])
   user = (
     f"{system}\n\n"
     f"标题：{case.title}\n"
@@ -565,7 +578,10 @@ def ensure_briefing_story(case: CaseScenario, personas: Optional[List[str]] = No
     f"案发时间：{case.murder_time}\n"
     f"案情一句：{case.one_liner}\n"
     f"死者背景：{case.victim_backstory}\n"
-    f"动机类型：{case.motive_text}\n"
+    f"动机类型：{case.motive_text}（{case.motive_key}）\n"
+    f"手法类型：{case.method_text}（{case.method_key}）\n"
+    f"证人：{witnesses}\n"
+    f"本局种子（用于差异化意象，勿写入正文）：{case.seed_hint}\n"
     f"证人/相关居民 roster：{roster}\n"
     '输出 JSON：{"briefing_story": "正文"}'
   )
@@ -578,7 +594,6 @@ def ensure_briefing_story(case: CaseScenario, personas: Optional[List[str]] = No
 
 
 def inject_detective_arrival_notice(rs) -> None:
-  """After player finishes briefing, nudge NPCs to discuss the case."""
   case = getattr(rs, "scenario", None)
   if not case:
     return
@@ -609,13 +624,38 @@ def inject_detective_arrival_notice(rs) -> None:
 
 def generate_and_inject(rs, scenario_id: Optional[str] = None,
                         seed_hint: str = "", cmd_id: str = "boot") -> CaseScenario:
+  import runtime_status
+
   scenario_id = scenario_id or stl_default_scenario_id
   personas = list(rs.personas.keys())
+  runtime_status.begin_boot_init(len(personas), "正在生成剧本与案件…")
+
   case = ScenarioGenerator.load_or_generate(
     scenario_id, rs.sim_code, personas, seed_hint=seed_hint)
+  runtime_status.set_boot_progress(32, "剧本骨架就绪，撰写前情提要…")
 
-  ensure_briefing_story(case, personas)
+  try:
+    from utils import fast_detective_boot
+  except ImportError:
+    fast_detective_boot = False
+
+  if fast_detective_boot:
+    needs_briefing = (
+      not case.briefing_story
+      or len(case.briefing_story.strip()) < 40
+      or sr.is_skeleton_briefing(case.briefing_story))
+    if needs_briefing:
+      from utils import llm_configured
+      if llm_configured():
+        ensure_briefing_story(case, personas)
+      else:
+        case.briefing_story = _fallback_briefing_story(case)
+  else:
+    ensure_briefing_story(case, personas)
+  runtime_status.set_boot_progress(48, "安排居民日程要求…")
+
   ensure_npc_daily_plans(case, personas)
+  runtime_status.set_boot_progress(58, "保存案件档案…")
 
   root = _cases_root()
   os.makedirs(root, exist_ok=True)
@@ -633,14 +673,23 @@ def generate_and_inject(rs, scenario_id: Optional[str] = None,
           and name not in (case.core_npcs or [])):
         case.npc_secrets[name] = _minimal_unrelated_secret(name, case)
 
+  runtime_status.set_boot_progress(66, "注入案件秘密与记忆…")
   inject_secrets(rs, case)
   rs.scenario = case
   rs.case_id = case.case_id
+  rs.scenario_ready = True
+  rs.game_phase = "DAY_1_MORNING"
+  runtime_status.mark_interview_ready("案件已就绪，可以开始询问")
+  try:
+    from game.orchestrator import publish_state
+    publish_state(rs)
+  except Exception:
+    pass
 
   from persona.cognitive_modules.plan import prebootstrap_personas_at_case_boot
-  rs.scenario_ready = False
+  runtime_status.enter_planning_phase("为居民生成可执行日程…")
   try:
-    prebootstrap_personas_at_case_boot(rs)
+    prebootstrap_personas_at_case_boot(rs, fast=fast_detective_boot)
   except Exception as exc:
     logger.exception("prebootstrap failed: %s", exc)
     try:
@@ -648,7 +697,11 @@ def generate_and_inject(rs, scenario_id: Optional[str] = None,
       runtime_status.finish_init("居民日程预生成失败，将边玩边生成")
     except Exception:
       pass
-  rs.scenario_ready = True
+  try:
+    from game.orchestrator import publish_state
+    publish_state(rs)
+  except Exception:
+    pass
 
   if rs.detective_state and case.detective_start_tile:
     rs.detective_state.tile = tuple(case.detective_start_tile)

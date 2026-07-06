@@ -4,6 +4,61 @@
 
 ---
 
+## 2026-07-06
+
+### 修复前情提要始终显示预设案
+- **内容**：根因是 `game/scenario.py` 用 `dirname(__file__)+fs_storage` 把 `stl_case.json` 写到 `reverie/environment/...`，Django 读不到就回退 `night_at_the_bar` 固定文案。新增 `utils.fs_storage_path()` 统一解析存储根路径；随机局未落盘时不再加载预设 briefing。
+- **涉及文件**：`reverie/backend_server/utils.py`、`game/scenario.py`、`game/orchestrator_hook.py`、`game/llm_meter.py`、`environment/frontend_server/translator/views.py`
+- **验证**：`pytest game/tests/test_scenario.py` 15 passed
+
+### 抽离 v0.1 部署包（刷新）
+- **内容**：核心代码复制到 `../generative_agents-main_v0.1`（1816 文件）；含 reverie、Django 前端、static_dirs、base 地图模板、scripts、`.cursor` 规则；排除 venv/缓存/live_session/stl_cases/运行时 temp_storage/`reverie/environment`；附带 `VERSION.txt`。
+- **涉及文件**：`generative_agents-main_v0.1/`（新目录）
+
+### 居民姓名中英展示统一
+- **内容**：新增 `persona_locale.py`（25 人 + Marcus Vale 中文译名）；线索本 `points_to_npc_label`、物证描述英名替换；侧栏/指认/询问/结案真相等 UI 展示中文名，内部 API 仍用英文 key；物证禁止 F.L./R.P. 缩写，生成后自动展开为中文全名。
+- **涉及文件**：`game/persona_locale.py`、`game/evidence.py`、`game/orchestrator.py`、`game/accuse_resolve.py`、`game/npc_ops.py`、`game/scenario_roll.py`、`game/prompts/scenario_roll_*.txt`、`game/prompts/search_scene_generate.txt`、`translator/views.py`、`templates/home/home.html`、`game/tests/test_persona_locale.py`
+
+### 前情提要差异化
+- **内容**：移除 briefing 页脚固定「外地侦探」套话；`default_briefing_story` 按种子/地点/动机组合多变体；`scenario_pools` 增加场景钩子与发现/议论/收束文案池；fast boot 检测到骨架套话时补调 `ensure_briefing_story`；生成 prompt 增加差异化禁令。
+- **涉及文件**：`game/copy/briefing_page1.txt`、`game/scenario_roll.py`、`game/scenario_pools.json`、`game/scenario.py`、`game/prompts/scenario_roll_generate.txt`、`game/prompts/briefing_story_generate.txt`、`game/tests/test_scenario.py`
+
+### 旧项目残留清理
+- **内容**：删除无引用 `run_sim.py`（step 同步旧 runner）、`main_script_old_dolores.html`（旧 step 前端）、`landing/landing.html`（view 已 redirect）；清除误路径 `reverie/environment/` 下 33 个 stl_cases 运行时文件（根因：`game/` 子目录用 `dirname(__file__)+fs_storage` 写错位置）。
+- **涉及文件**：上述删除项；**待后续**：统一 `fs_storage` 绝对路径、`README` 英文旧章节、step 同步 API、`path_tester`、`detective/ending.html`
+
+### 代码清理与逻辑去重
+- **内容**：删除 `npc_ops` 重复 `DEFAULT_ENDINGS`、未用 `_ACTIVE_FILE`、`_validate` 空分支；`case_reveal` 统一到 `accuse_resolve.case_reveal_dict`；Django 搜查地点列表改调 `search_scene`；移除 orphan 模板 `accusation.html`；精简 module docstring 与 views 重复 import/注释。
+- **涉及文件**：`game/accuse_resolve.py`、`game/npc_ops.py`、`game/scenario.py`、`game/orchestrator.py`、`game/search_scene.py`、`game/models.py`、`game/responses.py`、`game/detective.py`、`translator/views.py`；删除 `templates/detective/accusation.html`
+
+### 地图地点名称汉化
+- **内容**：新增 `location_locale.py`，将 sector/arena/object 及案发 POI 译为中文；居民侧栏「位置」、详情面板、案情简报、搜证记录等处展示中文地名（内部仍保留英文 key）。
+- **涉及文件**：`game/location_locale.py`、`persona/cognitive_modules/execute.py`、`persona_trace.py`、`game/search_scene.py`、`game/name_context.py`、`translator/views.py`、`game/tests/test_evidence.py`
+
+### 启动页默认推理模式
+- **内容**：`/simulator/` 默认选中推理（detective）模式；表单 POST 缺省 `game_mode` 亦为 detective；启动页文案「推理」对齐。
+- **涉及文件**：`translator/views.py`、`templates/simulator/launcher.html`、`scripts/start_all.ps1`
+
+### 搜查地点下拉框
+- **内容**：侧栏搜查改为「地点下拉 + 搜查」；`scenario_pools` 五处 POI 均可选，案发地标注「（案发地）」；状态接口下发 `search_locations`；玩法教学文案同步更新。
+- **涉及文件**：`game/search_scene.py`、`game/orchestrator.py`、`translator/views.py`、`templates/home/home.html`、`game/copy/briefing_page2.txt`、`game/tests/test_evidence.py`
+
+### 指认宣判即时响应
+- **内容**：宣判为本地规则判定（无 LLM）；Django `/api/detective/accuse/` 直接计算并写 `_state.json`，不再轮询 Reverie 收件箱（此前会被 boot/询问 LLM 阻塞）；Reverie 通过 `accuse_state_sync` 异步同步内存状态。
+- **涉及文件**：`game/accuse_resolve.py`、`game/npc_ops.py`、`game/orchestrator.py`、`translator/views.py`、`templates/home/home.html`
+
+### 侦探模式快速启动与立即询问
+- **内容**：`fast_detective_boot` 保留随机骰子 + **叙事 LLM**（跳过二审与每人 bootstrap LLM）；案件注入后即 `mark_interview_ready`；前端用 `init.interview_ready` 提前解锁询问。
+- **涉及文件**：`game/scenario.py`、`runtime_status.py`、`utils.py`、`templates/home/home.html`、`sim_manager.py`
+
+### NPC 对话与线索本历史记录展示
+- **内容**：询问弹窗加宽为左右布局，右侧显示与当前 NPC 的对话记录；线索本与搜证结果弹窗增加「证据 / 历史记录」双 Tab；后端 `DetectiveState.interview_log` 持久化 greet/ask 问答并在 state 接口下发。
+- **涉及文件**：`game/models.py`、`game/npc_ops.py`、`game/orchestrator.py`、`templates/home/home.html`
+
+### 修复 boot 日程预生成 curr_tile 为空
+- **内容**：`personas_tile` 与 `scratch.curr_tile` 在加载/重载居民时同步；`prebootstrap` 前从 `personas_tile` 回填；`action_fastpath.safe_access_tile` 在 tile 未设时回退 `living_area`，消除 `'NoneType' object is not subscriptable` 警告。
+- **涉及文件**：`reverie.py`、`plan.py`、`action_fastpath.py`、`run_gpt_prompt.py`
+
 ## 2026-07-05
 
 ### 动态剧本 LLM 提示词深度优化
@@ -656,6 +711,16 @@ Reverie step 0
 
 ## 2026-07-05
 
+### 修复初始化进度条失效
+- **根因**：剧本 Boot 阶段无进度上报；`begin_init` 重复调用清零进度；`session_token` 不匹配导致倒计时/揭地图不触发。
+- **修复**：新增 `boot` 阶段进度（`begin_boot_init` / `set_boot_progress`）；`begin_init` 同局不重复清零；前端 `scenario_ready` 可触发倒计时；进度条支持 boot 阶段动画。
+- **涉及文件**：`runtime_status.py`、`scenario.py`、`home.html`
+
+### 修复「再来一局」后侧栏遮罩不消失
+- **根因**：旧局 `init.ready=true` 误触发解锁后，Reverie 重置又锁回；或新局 ready 与页面 session 不匹配。
+- **修复**：`init_progress` 写入 `session_token`；前端仅在本局 token 匹配时解锁；解锁后不再重复加锁；`revealSimMap` / `scenario_ready` 时强制解除遮罩。
+- **涉及文件**：`sim_manager.py`、`runtime_status.py`、`views.py`、`home.html`、`main_script.html`
+
 ### 左右侧栏初始化遮罩
 - **内容**：初始化完成前左侧日志/模型面板与右侧居民面板加盖遮罩，禁止一切点击；进度文案与中央初始化同步。
 - **涉及文件**：`environment/frontend_server/templates/home/home.html`
@@ -680,3 +745,7 @@ Reverie step 0
 ### Git 提交并推送 v2 全量改动
 - **内容**：将 STL v2 侦探模式、game 包、中文 prompt、前端/UI、start.bat 等 136 文件改动提交至 `origin/main`（commit `90f6fb7`）；`.gitignore` 补充排除运行时日志、`.stl_run.json`、`llm_runtime.json` 等敏感/临时文件。
 - **涉及文件**：全仓库；远程 `https://github.com/lalala32979/SmallTownLiars.git`
+
+### 「再来一局」改回启动页选人数
+- **内容**：结案/结局「再来一局」不再走 `/detective_replay/` 一键重开，改为跳转 `/simulator/?mode=detective`，由玩家重新选人数并点「开始侦探游戏」走完整 `reset_detective_session` 流程。
+- **涉及文件**：`home.html`、`ending.html`、`views.py`

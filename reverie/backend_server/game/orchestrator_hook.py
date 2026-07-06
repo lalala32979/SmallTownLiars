@@ -3,7 +3,7 @@ Reverie attach hook — minimal integration point for STL.
 """
 import os
 
-from utils import fs_storage
+from utils import fs_storage, fs_storage_path
 
 from game.models import DetectiveState
 from game.scenario import generate_and_inject
@@ -13,8 +13,7 @@ _ATTACHED = set()
 
 
 def _ensure_dirs(sim_code: str):
-  base = os.path.normpath(
-    os.path.join(os.path.dirname(__file__), fs_storage, sim_code))
+  base = fs_storage_path(sim_code)
   for sub in ("stl_inbox", "stl_outbox"):
     os.makedirs(os.path.join(base, sub), exist_ok=True)
   return base

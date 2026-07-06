@@ -11,6 +11,7 @@ from typing import Any, Dict, List, Optional
 try:
   from utils import (
     fs_storage,
+    fs_storage_path,
     llm_price_completion_per_1m,
     llm_price_prompt_per_1m,
   )
@@ -64,8 +65,7 @@ class LLMCallRecord:
 def _default_log_path():
   if _log_path_override:
     return _log_path_override
-  base = os.path.normpath(
-    os.path.join(os.path.dirname(__file__), fs_storage, "stl_token_log.jsonl"))
+  base = fs_storage_path("stl_token_log.jsonl")
   os.makedirs(os.path.dirname(base), exist_ok=True)
   return base
 

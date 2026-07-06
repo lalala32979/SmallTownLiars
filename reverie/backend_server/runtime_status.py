@@ -51,6 +51,8 @@ _init_progress = {
   "in_progress": [],
   "llm_done": 0,
   "llm_total": 0,
+  "session_token": "",
+  "interview_ready": False,
 }
 
 _llm_totals = {
@@ -317,6 +319,15 @@ def _infer_llm_metadata(prompt, note=""):
 
 
 def _recalc_init_percent():
+  if _init_progress.get("phase") == "boot":
+    pct = int(_init_progress.get("percent") or 0)
+    if pct == 0:
+      pct = 3
+    if not _init_progress.get("ready"):
+      pct = min(pct, 99)
+    _init_progress["percent"] = pct
+    return
+
   if _init_progress.get("phase") == "planning":
     total = _init_progress["total"] or 1
     completed = _init_progress["completed"]
@@ -367,10 +378,96 @@ def _tick_init_llm_progress(note=""):
   _write_init()
 
 
+def _read_active_session_token():
+  path = f"{fs_temp_storage}/active_sim.json"
+  if not os.path.isfile(path):
+    return ""
+  try:
+    with open(path, encoding="utf-8") as infile:
+      return str(json.load(infile).get("session_token") or "")
+  except (ValueError, OSError):
+    return ""
+
+
+def _stamp_init_session_token():
+  _init_progress["session_token"] = _read_active_session_token()
+
+
+def begin_boot_init(total, message="正在生成剧本…"):
+  """Start boot-phase progress (scenario LLM) before per-NPC planning."""
+  with _LOCK:
+    agent_count = int(total)
+    _init_progress.update({
+      "ready": False,
+      "phase": "boot",
+      "total": agent_count,
+      "completed": 0,
+      "percent": 3,
+      "message": message,
+      "current": [],
+      "in_progress": [],
+      "llm_done": 0,
+      "llm_total": max(1, agent_count),
+      "session_token": _read_active_session_token(),
+      "interview_ready": False,
+    })
+    _sim_debug["init_phase"] = "boot"
+    _sim_debug["status"] = "initializing"
+    _write_init()
+    _write_debug()
+
+
+def set_boot_progress(percent, message=None):
+  with _LOCK:
+    if _init_progress.get("ready"):
+      return
+    _init_progress["phase"] = "boot"
+    _init_progress["percent"] = min(99, max(3, int(percent)))
+    if message:
+      _init_progress["message"] = message
+    _write_init()
+
+
+def enter_planning_phase(message="正在为居民生成可执行日程…"):
+  with _LOCK:
+    if _init_progress.get("ready"):
+      return
+    _init_progress["phase"] = "planning"
+    _init_progress["percent"] = max(int(_init_progress.get("percent") or 0), 68)
+    _init_progress["message"] = message
+    _recalc_init_percent()
+    _sim_debug["init_phase"] = "planning"
+    _write_init()
+    _write_debug()
+
+
 def begin_init(total, message="正在为居民生成初始计划…"):
   with _LOCK:
     agent_count = int(total)
     llm_total = max(1, agent_count)
+    token = _read_active_session_token()
+    if (_init_progress.get("ready")
+        and token
+        and _init_progress.get("session_token") == token):
+      return
+    if (not _init_progress.get("ready")
+        and token
+        and _init_progress.get("session_token") == token
+        and _init_progress.get("phase") in ("boot", "planning")
+        and int(_init_progress.get("percent") or 0) > 0):
+      _init_progress.update({
+        "total": agent_count,
+        "llm_total": llm_total,
+        "message": message,
+        "phase": "planning",
+        "session_token": token,
+      })
+      _recalc_init_percent()
+      _sim_debug["init_phase"] = "planning"
+      _sim_debug["status"] = "initializing"
+      _write_init()
+      _write_debug()
+      return
     _init_progress.update({
       "ready": False,
       "phase": "planning",
@@ -382,6 +479,7 @@ def begin_init(total, message="正在为居民生成初始计划…"):
       "in_progress": [],
       "llm_done": 0,
       "llm_total": llm_total,
+      "session_token": _read_active_session_token(),
     })
     _recalc_init_percent()
     _sim_debug["init_phase"] = "planning"
@@ -430,13 +528,24 @@ def init_persona_failed(name, error):
   log_event("ERROR", f"{name} 初始规划失败：{error}")
 
 
+def mark_interview_ready(message=None):
+  """Allow detective interview while persona schedules may still be building."""
+  with _LOCK:
+    _init_progress["interview_ready"] = True
+    if message:
+      _init_progress["message"] = message
+    _write_init()
+
+
 def finish_init(message="初始化完成，仿真开始运行"):
   with _LOCK:
+    _stamp_init_session_token()
     _init_progress.update({
       "ready": True,
       "phase": "done",
       "percent": 100,
       "message": message,
+      "interview_ready": True,
     })
     _sim_debug["init_phase"] = "done"
     _sim_debug["status"] = "running"
@@ -458,6 +567,7 @@ def reset_init():
       "in_progress": [],
       "llm_done": 0,
       "llm_total": 0,
+      "session_token": _read_active_session_token(),
     })
     _write_init()
 
@@ -487,6 +597,7 @@ def _reset_all_unlocked():
     "in_progress": [],
     "llm_done": 0,
     "llm_total": 0,
+    "session_token": _read_active_session_token(),
   })
   _sim_debug.update({
     "status": "idle",

@@ -160,8 +160,13 @@ def execute(persona, maze, personas, plan):
     ret = persona.scratch.planned_path[0]
     persona.scratch.planned_path = persona.scratch.planned_path[1:]
 
-  description = f"{persona.scratch.act_description}"
-  description += f" @ {persona.scratch.act_address}"
+  try:
+    from game.location_locale import format_action_description
+    description = format_action_description(
+      persona.scratch.act_description, persona.scratch.act_address)
+  except ImportError:
+    description = f"{persona.scratch.act_description}"
+    description += f" @ {persona.scratch.act_address}"
 
   execution = ret, persona.scratch.act_pronunciatio, description
   return execution

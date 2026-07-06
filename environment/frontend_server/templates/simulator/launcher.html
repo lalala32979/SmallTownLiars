@@ -205,7 +205,7 @@
   <h2>小小镇</h2>
   <p class="help-text">
     {% if game_mode == "detective" %}
-    侦探模式 · 昨夜酒吧 · 无存档
+    推理模式 · 昨夜酒吧 · 无存档
     {% else %}
     实时仿真 · 无存档 · 时间自动推进
     {% endif %}
@@ -226,7 +226,7 @@
       <p class="section-title">游戏模式</p>
       <div class="mode-tabs">
         <button type="button" class="mode-tab{% if game_mode == 'live' %} active{% endif %}" data-mode="live">沙盒</button>
-        <button type="button" class="mode-tab{% if game_mode == 'detective' %} active{% endif %}" data-mode="detective">侦探</button>
+        <button type="button" class="mode-tab{% if game_mode == 'detective' %} active{% endif %}" data-mode="detective">推理</button>
       </div>
 
       <p class="section-title">小镇人口</p>
@@ -293,7 +293,7 @@
       <div class="verify-status" id="verify_status"></div>
 
       <button class="btn btn-start" type="submit" id="btn_start" disabled>
-        {% if game_mode == "detective" %}开始侦探游戏{% else %}开始游戏{% endif %}
+        {% if game_mode == "detective" %}开始推理游戏{% else %}开始游戏{% endif %}
       </button>
     </form>
   </div>
@@ -483,7 +483,7 @@
   }
 
   function startButtonLabel() {
-    return gameModeInput.value === "detective" ? "开始侦探游戏" : "开始游戏";
+    return gameModeInput.value === "detective" ? "开始推理游戏" : "开始游戏";
   }
 
   function runVerify(onSuccess) {
@@ -574,7 +574,7 @@
       document.querySelectorAll(".mode-tab").forEach(function (t) {
         t.classList.toggle("active", t === tab);
       });
-      btnStart.textContent = mode === "detective" ? "开始侦探游戏" : "开始游戏";
+      btnStart.textContent = mode === "detective" ? "开始推理游戏" : "开始游戏";
       var url = new URL(window.location.href);
       url.searchParams.set("mode", mode);
       window.history.replaceState({}, "", url);
